@@ -31,7 +31,7 @@ def test_l2norm():
 def server(tmp_path_factory):
     root = tmp_path_factory.mktemp("srv")
     data = bytes(range(256)) * 4096
-    (root / "mnv3s_int8.onnx").write_bytes(data)
+    (root / "mnv3s_fast.onnx").write_bytes(data)
 
     class H(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *a, **k):
@@ -68,18 +68,21 @@ def test_fetch_verify_resume_idempotent(server, tmp_path, monkeypatch):
     monkeypatch.setattr(models, "manifest", lambda: m)
     d = tmp_path / "models"
     d.mkdir()
-    (d / "mnv3s_int8.onnx.part").write_bytes(data[:5000])         # resume path
+    (d / "mnv3s_fast.onnx.part").write_bytes(data[:5000])         # resume path
     models.fetch("fast", d, base_url=url)
-    assert (d / "mnv3s_int8.onnx").read_bytes() == data and models.is_verified("fast", d)
+    assert (d / "mnv3s_fast.onnx").read_bytes() == data and models.is_verified("fast", d)
     models.fetch("fast", d, base_url="http://127.0.0.1:9/")        # no network needed the second time
     m["fast"]["files"]["model"]["sha256"] = "0" * 64                # checksum mismatch path
     d2 = tmp_path / "m2"
     with pytest.raises(SystemExit, match="checksum mismatch"):
         models.fetch("fast", d2, base_url=url)
-    assert not (d2 / "mnv3s_int8.onnx.part").exists()
+    assert not (d2 / "mnv3s_fast.onnx.part").exists()
 
 
-def test_unpublished_checksum_and_license_gate(tmp_path):
+def test_unpublished_checksum_and_license_gate(tmp_path, monkeypatch):
+    m = models.manifest()
+    m["fast"]["files"]["model"]["sha256"] = ""
+    monkeypatch.setattr(models, "manifest", lambda: m)
     with pytest.raises(SystemExit, match="not published"):
         models.fetch("fast", tmp_path)
     with pytest.raises(SystemExit, match="accept-license"):

@@ -249,7 +249,7 @@ def s_cause(c: Ctx) -> list[Pick]:
 def _probe_event(c: Ctx, p: int) -> Event | None:
     if c.rel.per_probe is None or p >= c.rel.per_probe.shape[1]:
         return None
-    z = robust_z(c.rel.per_probe[:, p].astype(np.float64))
+    z = robust_z(c.rel.per_probe[:, p].astype(np.float64))   # event-level pool is enough to rank
     return c.events[int(np.argmax(z))]
 
 

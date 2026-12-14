@@ -21,6 +21,7 @@ BOOST_WEIGHT = 2.0
 MMR_LAMBDA = 0.7
 COVER_RESERVE = 0.25
 PEAK_TIE = 0.10
+Z_MIN_SCALE = 0.01         # cosine noise floor for the robust z (tiny event counts / flat pools)
 Z_CONF_HIGH = 4.0
 Z_CONF_LOW = 2.5
 Z_COUNT = 2.5

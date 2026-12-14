@@ -4,4 +4,5 @@
 - Question-aware frame selection: event index, two-tier embeddings, 15-intent router, token-budget packing, cache, zoom.
 - Local files first (any container ffprobe opens; VFR, rotation, HDR-safe); URLs via yt-dlp.
 - Derived from claude-video (MIT): download, transcript, Whisper and config code.
-- Not yet verified end-to-end: model export/publishing (`models.json` checksums are empty until `tools/export_models.py` runs), benchmarks.
+- Models exported with `tools/export_models.py` (checksums in `models.json`): MobileNetV3-S (fp32; int8 failed its 0.98 gate and was slower), SigLIP-B/16 vision fp16, text fp16 (dynamic int8 failed the 0.99 gate at 0.88). Download is ~410 MB. The files are **not yet uploaded** to the `models-v1` release; until then install offline with `setup.py --install --models-from DIR`.
+- Verified on Windows with real models + ffmpeg: all fixture acceptance checks (F1–F5, F10) pass. Benchmarks (EgoSchema / NExT-QA) not run; perf targets not met (see `eval/perf.md`).

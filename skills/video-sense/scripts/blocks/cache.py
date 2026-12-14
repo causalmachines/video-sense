@@ -162,6 +162,18 @@ def _clean(segs) -> list[dict]:
 
 # --- build ---------------------------------------------------------------------------
 
+class _Lap:
+    """Per-stage timing on stderr (also feeds eval/perf.md)."""
+
+    def __init__(self):
+        self.t = time.time()
+
+    def __call__(self, stage: str) -> None:
+        now = time.time()
+        models._log(f"{stage}: {now - self.t:.1f} s")
+        self.t = now
+
+
 def _write_sem(d: Path, idx_cands: list[Cand], events: list[Event], sem_model: str) -> tuple[np.ndarray | None, list[int]]:
     rows = sorted({r for e in events for r in e.reps})
     thumbs = [str(d / idx_cands[r].thumb) for r in rows]
@@ -184,20 +196,26 @@ def build(media: Path, final: Path, key: str, cfg: dict, args, sem_model: str, s
     notes: list[str] = []
     try:
         info = pr.probe(media)
+        lap = _Lap()
         start = getattr(args, "start", None) or 0.0
         end = getattr(args, "end", None)
         cands, sharp = build_candidates(media, tmp, info, start, end, cfg["accelerator"] != "cpu",
                                         getattr(args, "max_candidates", P.MAX_CANDS))
+        lap("candidates")
         thumbs = [str(tmp / c.thumb) for c in cands]
         fast = ef.embed_fast(thumbs)
+        lap("fast embed")
         if fast is None:
             notes.append("events approximated")
         events = segment(cands, fast, sharp, info["duration"] if end is None else end)
+        lap("segment")
         sem, rows = _write_sem(tmp, cands, events, sem_model)
+        lap("semantic embed")
         if sem is None:
             notes.append("no visual relevance")
         tr = get_transcript(media, info, cfg, getattr(args, "transcript", None) or cfg["transcript"], tmp / "audio", url_ctx)
         shutil.rmtree(tmp / "audio", ignore_errors=True)
+        lap("transcript")
         np.save(tmp / "sharp.npy", sharp)
         if fast is not None:
             np.save(tmp / "fast.npy", fast.astype(np.float16))

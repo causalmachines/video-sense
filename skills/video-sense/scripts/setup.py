@@ -127,16 +127,16 @@ def clean(everything: bool) -> None:
         shutil.rmtree(CONFIG_DIR, ignore_errors=True)
 
 
-def download_models(names: list[str]) -> None:
+def download_models(names: list[str], from_dir: str | None = None) -> None:
     py = runtime.venv_python()
-    code = ("import sys;sys.path.insert(0,sys.argv[1]);sys.path.insert(0,sys.argv[1]+'/blocks/..');"
-            "from blocks import models;[models.fetch(n) for n in sys.argv[2:]]")
-    r = subprocess.run([str(py if py.exists() else sys.executable), "-c", code, str(HERE), *names])
+    code = ("import sys;sys.path.insert(0,sys.argv[1]);from blocks import models;"
+            "src=sys.argv[2];[(models.import_dir(n,src) if src else models.fetch(n)) for n in sys.argv[3:]]")
+    r = subprocess.run([str(py if py.exists() else sys.executable), "-c", code, str(HERE), from_dir or "", *names])
     if r.returncode != 0:
         raise SystemExit("model download failed")
 
 
-def install(gpu: bool, transcript: str | None) -> None:
+def install(gpu: bool, transcript: str | None, models_from: str | None = None) -> None:
     miss = missing_binaries(True)
     if miss and platform.system() == "Darwin" and shutil.which("brew"):
         subprocess.run(["brew", "install", "ffmpeg", "yt-dlp"])
@@ -144,7 +144,7 @@ def install(gpu: bool, transcript: str | None) -> None:
         print(f"[video-sense] missing: {', '.join(missing_binaries())}. {install_hint(missing_binaries())}", file=sys.stderr)
     scaffold_config()
     runtime.install(gpu)
-    download_models(_default_models(_manifest()))
+    download_models(_default_models(_manifest()), models_from)
     updates = {"SETUP_COMPLETE": "true", "VIDEO_SENSE_ACCELERATOR": detect_accelerator()}
     if transcript:
         updates["VIDEO_SENSE_TRANSCRIPT"] = transcript
@@ -178,15 +178,16 @@ def main(argv=None) -> int:
     p.add_argument("--gpu", action="store_true")
     p.add_argument("--transcript", choices=["auto", "off", "whisperx", "groq", "openai"])
     p.add_argument("--model")
+    p.add_argument("--models-from", metavar="DIR", help="install models from a local directory instead of downloading")
     p.add_argument("--all", action="store_true")
     a = p.parse_args(argv)
     if a.check:
         return check()
     if a.install:
-        install(a.gpu, a.transcript)
+        install(a.gpu, a.transcript, a.models_from)
         return 0
     if a.models:
-        download_models([a.model] if a.model else _default_models(_manifest()))
+        download_models([a.model] if a.model else _default_models(_manifest()), a.models_from)
         return 0
     if a.accept_license:
         accept_license(a.accept_license)

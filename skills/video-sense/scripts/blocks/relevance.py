@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .params import BOOST_WEIGHT, Z_CONF_HIGH, Z_CONF_LOW
+from .params import BOOST_WEIGHT, Z_CONF_HIGH, Z_CONF_LOW, Z_MIN_SCALE
 
 
 @dataclass
@@ -17,9 +17,12 @@ class Rel:
     has_sem: bool = False
 
 
-def robust_z(rel: np.ndarray) -> np.ndarray:
-    med = np.median(rel)
-    mad = 1.4826 * np.median(np.abs(rel - med)) + 1e-6
+def robust_z(rel: np.ndarray, pool: np.ndarray | None = None) -> np.ndarray:
+    """(r - median) / max(1.4826*MAD, Z_MIN_SCALE). The pool (default: rel) sets median/MAD; using rep-level
+    scores keeps the statistic meaningful when a video has only a handful of events."""
+    pool = rel if pool is None else pool
+    med = np.median(pool)
+    mad = max(1.4826 * np.median(np.abs(pool - med)), Z_MIN_SCALE)
     return (rel - med) / mad
 
 
@@ -43,7 +46,7 @@ def score(events, sem: np.ndarray | None, sem_rows: list[int], probe_emb: np.nda
                 r.per_probe[e.id] = S[rows].max(0)
             else:
                 e.rel = 0.0
-        z = robust_z(np.array([e.rel for e in events]))
+        z = robust_z(np.array([e.rel for e in events]), pool=np.array(list(r.rep_sim.values())))
         for e, zz in zip(events, z):
             e.z = float(zz) + BOOST_WEIGHT * e.boost
     else:

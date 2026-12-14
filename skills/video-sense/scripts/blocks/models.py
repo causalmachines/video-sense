@@ -112,11 +112,35 @@ def fetch(name: str, directory: Path | None = None, accepted: dict | None = None
         marker.write_text(want)
 
 
+def import_dir(name: str, src: Path, directory: Path | None = None) -> None:
+    """Offline install: copy a model's files from a local directory (e.g. a fresh export), verifying sha256."""
+    import shutil
+    d = directory or model_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    for f in files_of(name).values():
+        s = Path(src) / f["name"]
+        if not s.exists():
+            raise SystemExit(f"{s} not found")
+        if not f["sha256"] or sha256_file(s) != f["sha256"]:
+            raise SystemExit(f"model checksum mismatch: {f['name']}")
+        shutil.copyfile(s, d / (f["name"] + ".part"))
+        os.replace(d / (f["name"] + ".part"), d / f["name"])
+        (d / (f["name"] + ".verified")).write_text(f["sha256"])
+
+
 # --- loading -------------------------------------------------------------------
 
 class Loaded:
-    def __init__(self, name: str, spec: dict, sessions: dict, tok=None):
-        self.name, self.spec, self.sessions, self.tok = name, spec, sessions, tok
+    """Sessions are created lazily: a cached run only needs the text tower, an index build only the vision tower."""
+
+    def __init__(self, name: str, spec: dict, paths: dict, accelerator: str, tok=None):
+        self.name, self.spec, self.paths, self.accelerator, self.tok = name, spec, paths, accelerator, tok
+        self._sessions: dict = {}
+
+    def session(self, key: str):
+        if key not in self._sessions:
+            self._sessions[key] = _session(self.paths[key], self.accelerator)
+        return self._sessions[key]
 
 
 def _session(path: Path, accelerator: str):
@@ -139,12 +163,12 @@ def load(name: str) -> Loaded | None:
         if not is_verified(name, d):
             raise FileNotFoundError(f"model {name} not installed")
         spec = manifest()[name]
-        sess = {k: _session(d / f["name"], cfg["accelerator"]) for k, f in spec["files"].items() if k != "tok"}
+        paths = {k: d / f["name"] for k, f in spec["files"].items() if k != "tok"}
         tok = None
         if "tok" in spec["files"]:
             from tokenizers import Tokenizer
             tok = Tokenizer.from_file(str(d / spec["files"]["tok"]["name"]))
-        return Loaded(name, spec, sess, tok)
+        return Loaded(name, spec, paths, cfg["accelerator"], tok)
     except Exception as e:  # noqa: BLE001 - fail open (G-1)
         if name not in _warned:
             _warned.add(name)
@@ -189,7 +213,7 @@ def l2norm(x: np.ndarray) -> np.ndarray:
 
 
 def embed_images_with(model: Loaded, key: str, paths: list[str], batch: int = 32) -> np.ndarray:
-    sess = model.sessions[key]
+    sess = model.session(key)
     inp = sess.get_inputs()[0].name
     out = []
     for i in range(0, len(paths), batch):
@@ -200,9 +224,10 @@ def embed_images_with(model: Loaded, key: str, paths: list[str], batch: int = 32
 
 def embed_texts_with(model: Loaded, texts: list[str]) -> np.ndarray:
     ctx = model.spec["ctx"]
-    model.tok.enable_padding(length=ctx, pad_id=model.tok.token_to_id("<pad>") or 0)
+    pad_id = int(model.spec.get("pad_id", 0))
+    model.tok.enable_padding(length=ctx, pad_id=pad_id, pad_token=model.tok.id_to_token(pad_id) or "[PAD]")
     model.tok.enable_truncation(ctx)
-    ids = np.asarray([e.ids for e in model.tok.encode_batch([t.lower() for t in texts])], dtype=np.int64)
-    sess = model.sessions["text"]
+    ids = np.asarray([e.ids for e in model.tok.encode_batch(texts)], dtype=np.int64)   # normalisation lives in tokenizer.json
+    sess = model.session("text")
     out = sess.run(None, {sess.get_inputs()[0].name: ids})[0]
     return l2norm(np.asarray(out).reshape(len(texts), -1))

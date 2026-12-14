@@ -3,14 +3,14 @@
 Ask a question about a video; Claude sees **only the frames the question hinges on**, within a token budget.
 A Claude Code skill + Python script. Local files first (screen recordings, phone/camera videos, egocentric captures); URLs via yt-dlp.
 
-> Status: v0.1.0 in development. The pipeline is implemented per `video-sense-spec.md`; model weights and benchmark numbers are **not published yet** (see CHANGELOG).
+> Status: v0.1.0 in development. The pipeline passes its fixture acceptance tests with real models; model files are not yet on the release page and benchmark numbers don't exist yet (see CHANGELOG, `eval/perf.md`).
 
 ## Install
 ```
 /plugin marketplace add causalmachines/video-sense
 /plugin install video-sense@video-sense
 ```
-First use runs `setup.py --install` (venv with numpy, onnxruntime, tokenizers, Pillow, then the question-aware models). Without models, video-sense fails open to scene-change frames.
+First use runs `setup.py --install` (venv with numpy, onnxruntime, tokenizers, Pillow, then the question-aware models). Without models, video-sense fails open to scene-change frames. Offline: `setup.py --install --models-from DIR` (DIR from `tools/export_models.py`).
 
 ## How it works
 1. Index once (cached): dense 1 fps + scene-cut thumbnails in one ffmpeg pass → fast embeddings → events → semantic embeddings of representatives.

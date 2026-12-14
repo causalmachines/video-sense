@@ -1,24 +1,69 @@
 {
   "fast": {
-    "files": {"model": {"name": "mnv3s_int8.onnx", "mb": 3, "sha256": ""}},
-    "dim": 576, "input": 224, "norm": "imagenet", "license": "BSD-3-Clause", "default": true
+    "files": {
+      "model": {
+        "name": "mnv3s_fast.onnx",
+        "mb": 4,
+        "sha256": "559e6185db5773917d057bc7c8dcd8854164bd4a9a092f9f33cbe1c596adb481"
+      }
+    },
+    "dim": 576,
+    "input": 224,
+    "norm": "imagenet",
+    "license": "BSD-3-Clause",
+    "default": true
   },
   "siglip-b16": {
     "files": {
-      "vision": {"name": "siglip_b16_vision_fp16.onnx", "mb": 186, "sha256": ""},
-      "text": {"name": "siglip_b16_text_int8.onnx", "mb": 110, "sha256": ""},
-      "tok": {"name": "siglip_tokenizer.json", "mb": 2, "sha256": ""}
+      "vision": {
+        "name": "siglip_b16_vision_fp16.onnx",
+        "mb": 186,
+        "sha256": "87431ef6c6f1461e3b5ff5c235ed93eb08cfd6496637b67cf762b997212eb270"
+      },
+      "text": {
+        "name": "siglip_b16_text_fp16.onnx",
+        "mb": 221,
+        "sha256": "a6ea3a92ec566646f6e05b3470cea0f374f0636bcedbd0d55ec060ead0e5a3c1"
+      },
+      "tok": {
+        "name": "siglip_tokenizer.json",
+        "mb": 2,
+        "sha256": "47231ef90b4f459f38ae4a5d6d8dade061186148656bbd339982e5e0e8e1aefa"
+      }
     },
-    "dim": 768, "input": 224, "norm": "half", "ctx": 64, "license": "Apache-2.0", "default": true
+    "dim": 768,
+    "input": 224,
+    "norm": "half",
+    "ctx": 64,
+    "pad_id": 1,
+    "license": "Apache-2.0",
+    "default": true
   },
   "mobileclip2-s2": {
     "files": {
-      "vision": {"name": "mc2s2_vision_fp16.onnx", "mb": 0, "sha256": ""},
-      "text": {"name": "mc2s2_text_int8.onnx", "mb": 0, "sha256": ""},
-      "tok": {"name": "mc2s2_tokenizer.json", "mb": 0, "sha256": ""}
+      "vision": {
+        "name": "mc2s2_vision_fp16.onnx",
+        "mb": 0,
+        "sha256": ""
+      },
+      "text": {
+        "name": "mc2s2_text_int8.onnx",
+        "mb": 0,
+        "sha256": ""
+      },
+      "tok": {
+        "name": "mc2s2_tokenizer.json",
+        "mb": 0,
+        "sha256": ""
+      }
     },
-    "dim": 512, "input": 256, "norm": "none", "ctx": 77,
-    "license": "Apple-AMLR (research only)", "requires_acceptance": true, "default": false
+    "dim": 512,
+    "input": 256,
+    "norm": "none",
+    "ctx": 77,
+    "license": "Apple-AMLR (research only)",
+    "requires_acceptance": true,
+    "default": false
   },
   "base_url": "https://github.com/causalmachines/video-sense/releases/download/models-v1/"
 }

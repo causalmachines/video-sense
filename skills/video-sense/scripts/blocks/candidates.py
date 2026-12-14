@@ -15,6 +15,7 @@ PRIORITY = {"scene": 0, "key": 1, "dense": 2, "seek": 3}
 
 
 def _ffmpeg(cmd: list[str], hwaccel: bool) -> subprocess.CompletedProcess:
+    """Run ffmpeg; with hwaccel, retry once without it on failure."""
     base = ["ffmpeg", "-hide_banner", "-loglevel", "info", "-nostdin", "-threads", "0"]
     for use_hw in ([True, False] if hwaccel else [False]):
         full = base + (["-hwaccel", "auto"] if use_hw else []) + cmd
@@ -31,13 +32,14 @@ def showinfo_times(stderr: str) -> list[float]:
 def raw_dense_scene(src: Path, out: Path, start: float, length: float | None, hwaccel: bool) -> list[tuple[float, str, str]]:
     out.mkdir(parents=True, exist_ok=True)
     fc = (f"[0:v]split=2[a][b];[a]fps={P.DENSE_FPS},scale={P.THUMB_W}:-2,format=yuv420p[o1];"
-          f"[b]select='gt(scene,{P.SCENE_THR})',scale={P.THUMB_W}:-2,format=yuv420p,showinfo[o2]")
+          f"[b]scale={P.THUMB_W}:-2,select='gt(scene,{P.SCENE_THR})',format=yuv420p,showinfo[o2]")
     cmd = ([] if not start else ["-ss", str(start)]) + ["-i", str(src)] + ([] if length is None else ["-t", str(length)])
     cmd += ["-filter_complex", fc,
             "-map", "[o1]", "-fps_mode", "vfr", "-q:v", "3", str(out / "dense_%06d.jpg"),
             "-map", "[o2]", "-fps_mode", "vfr", "-q:v", "3", str(out / "scene_%06d.jpg")]
     r = _ffmpeg(cmd, hwaccel)
-    if r.returncode != 0:
+    # ffmpeg exits non-zero when the scene output gets no packets (no cuts); dense frames are still valid.
+    if r.returncode != 0 and not list(out.glob("dense_*.jpg")):
         raise VSExit(4, "cannot decode any frame")
     items = []
     for f in sorted(out.glob("dense_*.jpg")):

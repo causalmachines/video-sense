@@ -26,6 +26,14 @@ def cos(a, b):
     return float((a * b).sum(-1).min())
 
 
+def inline(path: Path) -> None:
+    """torch.onnx may write weights to <name>.data; ship single-file models instead."""
+    import onnx
+    m = onnx.load(str(path))
+    onnx.save_model(m, str(path), save_as_external_data=False)
+    Path(str(path) + ".data").unlink(missing_ok=True)
+
+
 def sha(p: Path) -> str:
     h = hashlib.sha256()
     h.update(p.read_bytes())
@@ -42,6 +50,7 @@ def export_fast(out: Path, calib_dir: Path | None):
     x = torch.randn(4, 3, 224, 224)
     fp = out / "mnv3s_fp32.onnx"
     torch.onnx.export(net, x, str(fp), opset_version=17, input_names=["input"], output_names=["emb"], dynamic_axes={"input": {0: "b"}, "emb": {0: "b"}})
+    inline(fp)
     sess = ort.InferenceSession(str(fp), providers=["CPUExecutionProvider"])
     gate = cos(sess.run(None, {"input": x.numpy()})[0], net(x).detach().numpy())
 
@@ -65,11 +74,29 @@ def export_fast(out: Path, calib_dir: Path | None):
         return (time.time() - t) / 32 * 1000
     lat_fp, lat_q = bench(fp), bench(q)
     qcos = cos(ort.InferenceSession(str(q), providers=["CPUExecutionProvider"]).run(None, {"input": x.numpy()})[0], net(x).detach().numpy())
-    ship = q if lat_q <= lat_fp else fp
-    if ship is fp:                      # "int8 not slower than fp": otherwise ship fp32 under the manifest name
-        (out / "mnv3s_int8.onnx").write_bytes(fp.read_bytes())
-    rows = [("fast fp vs torch", gate, GATES["fp_vs_torch"]), ("fast int8 vs fp", qcos, GATES["mnv3s_int8"])]
-    return rows, {"mnv3s_int8.onnx": q}, {"fast_ms": lat_q}
+    # Ship fp32 unless int8 passes its gate AND is faster (spec 4.1); the manifest names the shipped file.
+    print(f"fast: int8 cos={qcos:.4f} {lat_q:.2f} ms/frame vs fp32 {lat_fp:.2f} ms/frame -> shipping "
+          + ("int8" if qcos >= GATES["mnv3s_int8"] and lat_q <= lat_fp else "fp32"))
+    if qcos >= GATES["mnv3s_int8"] and lat_q <= lat_fp:
+        (out / "mnv3s_fast.onnx").write_bytes(q.read_bytes())
+    else:
+        (out / "mnv3s_fast.onnx").write_bytes(fp.read_bytes())
+    rows = [("fast fp vs torch", gate, GATES["fp_vs_torch"])]
+    return rows, {}, {"fast_ms": min(lat_fp, lat_q)}
+
+
+def write_siglip_tokenizer(tok, path: Path) -> None:
+    """SigLIP ships a slow sentencepiece tokenizer; rebuild it as tokenizers JSON (canonicalise, metaspace, append </s>)."""
+    from sentencepiece import sentencepiece_model_pb2 as pb
+    from tokenizers import Regex, Tokenizer, models, normalizers, processors
+    m = pb.ModelProto()
+    m.ParseFromString(Path(tok.vocab_file).read_bytes())
+    k = Tokenizer(models.Unigram([(p.piece, p.score) for p in m.pieces], m.trainer_spec.unk_id, True))
+    k.normalizer = normalizers.Sequence([
+        normalizers.Replace(Regex(r"[!-/:-@\[-`{-~]"), ""), normalizers.Lowercase(), normalizers.Replace(Regex(r"\s+"), " "),
+        normalizers.Strip(), normalizers.Prepend("▁"), normalizers.Replace(" ", "▁")])
+    k.post_processor = processors.TemplateProcessing(single="$A </s>", special_tokens=[("</s>", 1)])
+    k.save(str(path))
 
 
 def export_siglip(out: Path):
@@ -81,7 +108,7 @@ def export_siglip(out: Path):
     name = "google/siglip-base-patch16-224"
     model = AutoModel.from_pretrained(name).eval()
     tok = AutoTokenizer.from_pretrained(name)
-    tok.save_pretrained(out / "tok")
+    write_siglip_tokenizer(tok, out / "siglip_tokenizer.json")
     class V(torch.nn.Module):
         def forward(self, pixel_values):
             return model.vision_model(pixel_values=pixel_values).pooler_output
@@ -95,16 +122,25 @@ def export_siglip(out: Path):
     torch.onnx.export(T().eval(), ids, str(t32), opset_version=17, input_names=["input_ids"], output_names=["emb"], dynamic_axes={"input_ids": {0: "b"}})
     import onnx
     from onnxconverter_common import float16
+    inline(v32)
+    inline(t32)
     onnx.save(float16.convert_float_to_float16(onnx.load(str(v32))), str(out / "siglip_b16_vision_fp16.onnx"))
+    # dynamic int8 on the SigLIP text tower misses the 0.99 gate (measured 0.88), so the text tower ships as fp16.
+    onnx.save(float16.convert_float_to_float16(onnx.load(str(t32)), keep_io_types=True), str(out / "siglip_b16_text_fp16.onnx"))
     quantize_dynamic(str(t32), str(out / "siglip_b16_text_int8.onnx"), weight_type=QuantType.QInt8, per_channel=True)
-    (out / "tok" / "tokenizer.json").replace(out / "siglip_tokenizer.json")
+    from tokenizers import Tokenizer
+    fast = Tokenizer.from_file(str(out / "siglip_tokenizer.json"))
+    fast.enable_padding(length=64, pad_id=1, pad_token="</s>")
+    probes = ["red error dialog", "A hand picking up a cup", "ERROR 502 - Payment failed!"]
+    ref = tok(probes, padding="max_length", max_length=64)["input_ids"]
+    assert [e.ids for e in fast.encode_batch(probes)] == ref, "tokenizer.json does not reproduce SiglipTokenizer"
     tv = model.vision_model(pixel_values=x).pooler_output.detach().numpy()
     tt = model.text_model(input_ids=ids).pooler_output.detach().numpy()
     ov = ort.InferenceSession(str(v32), providers=["CPUExecutionProvider"]).run(None, {"pixel_values": x.numpy()})[0]
     ot = ort.InferenceSession(str(t32), providers=["CPUExecutionProvider"]).run(None, {"input_ids": ids.numpy()})[0]
-    qt = ort.InferenceSession(str(out / "siglip_b16_text_int8.onnx"), providers=["CPUExecutionProvider"]).run(None, {"input_ids": ids.numpy()})[0]
+    qt = ort.InferenceSession(str(out / "siglip_b16_text_fp16.onnx"), providers=["CPUExecutionProvider"]).run(None, {"input_ids": ids.numpy()})[0]
     return [("siglip vision fp vs torch", cos(ov, tv), GATES["fp_vs_torch"]), ("siglip text fp vs torch", cos(ot, tt), GATES["fp_vs_torch"]),
-            ("siglip text int8 vs fp", cos(qt, ot), GATES["text_int8"])], {}, {}
+            ("siglip text fp16 vs fp32", cos(qt, ot), GATES["text_int8"])], {}, {}
 
 
 def main() -> int:

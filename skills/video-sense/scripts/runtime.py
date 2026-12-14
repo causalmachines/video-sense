@@ -85,7 +85,10 @@ def ensure(reexec: bool = True) -> bool:
         pass
     if _ready():
         if reexec:
-            os.execv(str(venv_python()), [str(venv_python()), *sys.argv])
+            argv = [str(venv_python()), *sys.argv]
+            if os.name == "nt":      # os.execv on Windows re-joins argv without quoting, splitting arguments with spaces
+                sys.exit(subprocess.run(argv).returncode)
+            os.execv(argv[0], argv)
         return True
     return False  # caller uses the stdlib fallback (§5.9)
 
