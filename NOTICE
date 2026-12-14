@@ -1,0 +1,6 @@
+video-sense third-party model licenses
+======================================
+- MobileNetV3-Small (torchvision, IMAGENET1K_V1): BSD-3-Clause
+- SigLIP base patch16-224 (google/siglip-base-patch16-224): Apache-2.0
+- MobileCLIP2-S2 (Apple, opt-in): Apple AMLR - research use only; requires `setup.py --accept-license mobileclip2-s2`
+- Portions of the code derive from claude-video (MIT) - see LICENSE.

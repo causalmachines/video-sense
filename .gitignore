@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+eval/vendor/
+eval/results/
+tests/fixtures/*.mp4
+tests/fixtures/*.mkv
+tests/fixtures/*.mov
+tests/fixtures/*.m4a
+tests/fixtures/*.vtt
+.venv/

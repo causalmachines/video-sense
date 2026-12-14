@@ -1,0 +1,24 @@
+{
+  "fast": {
+    "files": {"model": {"name": "mnv3s_int8.onnx", "mb": 3, "sha256": ""}},
+    "dim": 576, "input": 224, "norm": "imagenet", "license": "BSD-3-Clause", "default": true
+  },
+  "siglip-b16": {
+    "files": {
+      "vision": {"name": "siglip_b16_vision_fp16.onnx", "mb": 186, "sha256": ""},
+      "text": {"name": "siglip_b16_text_int8.onnx", "mb": 110, "sha256": ""},
+      "tok": {"name": "siglip_tokenizer.json", "mb": 2, "sha256": ""}
+    },
+    "dim": 768, "input": 224, "norm": "half", "ctx": 64, "license": "Apache-2.0", "default": true
+  },
+  "mobileclip2-s2": {
+    "files": {
+      "vision": {"name": "mc2s2_vision_fp16.onnx", "mb": 0, "sha256": ""},
+      "text": {"name": "mc2s2_text_int8.onnx", "mb": 0, "sha256": ""},
+      "tok": {"name": "mc2s2_tokenizer.json", "mb": 0, "sha256": ""}
+    },
+    "dim": 512, "input": 256, "norm": "none", "ctx": 77,
+    "license": "Apple-AMLR (research only)", "requires_acceptance": true, "default": false
+  },
+  "base_url": "https://github.com/causalmachines/video-sense/releases/download/models-v1/"
+}

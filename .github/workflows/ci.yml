@@ -1,0 +1,48 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install ruff
+      - run: ruff check --select E9,F63,F7,F82 .
+      - run: python -m compileall -q skills tools eval tests
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14]
+        python: ["3.10", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}" }
+      - name: Install ffmpeg
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then sudo apt-get update && sudo apt-get install -y ffmpeg; else brew install ffmpeg; fi
+      - run: pip install pytest numpy "Pillow>=10,<12" tokenizers
+      - uses: actions/cache@v4
+        with:
+          path: tests/fixtures/generated
+          key: fixtures-${{ hashFiles('tests/fixtures/make_fixtures.sh') }}
+      - run: python -m pytest -q -m "not slow"
+  verify-models:
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python - <<'PY'
+          import json, hashlib, urllib.request
+          m = json.load(open("skills/video-sense/scripts/models.json"))
+          for name, spec in m.items():
+              if not isinstance(spec, dict) or "files" not in spec or spec.get("requires_acceptance"):
+                  continue
+              for f in spec["files"].values():
+                  data = urllib.request.urlopen(m["base_url"] + f["name"]).read()
+                  assert hashlib.sha256(data).hexdigest() == f["sha256"], f["name"]
+          PY

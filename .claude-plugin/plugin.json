@@ -1,0 +1,20 @@
+{
+  "name": "video-sense",
+  "version": "0.1.0",
+  "description": "Question-aware video frames for Claude: only the frames your question hinges on, within a token budget. Local and private.",
+  "author": {
+    "name": "Sathya"
+  },
+  "homepage": "https://github.com/causalmachines/video-sense",
+  "repository": "https://github.com/causalmachines/video-sense",
+  "license": "MIT",
+  "keywords": [
+    "video",
+    "frames",
+    "keyframes",
+    "token-budget",
+    "egocentric",
+    "screen-recording",
+    "multimodal"
+  ]
+}

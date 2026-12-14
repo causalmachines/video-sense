@@ -1,0 +1,6 @@
+{"video": "F3", "question": "why did the payment fail?", "intent_gold": "cause", "answer": "ERROR 502"}
+{"video": "F4", "question": "how many times does screen A appear?", "intent_gold": "count", "answer": "2"}
+{"video": "F2", "question": "summarize this video", "intent_gold": "summary", "answer": ""}
+{"video": "F3", "question": "what happens at 0:40?", "intent_gold": "window", "answer": "error dialog"}
+{"video": "F5", "question": "what did she say about recall?", "intent_gold": "speech", "answer": "recall and precision"}
+{"video": "F3", "question": "what is the error code?", "intent_gold": "detail", "answer": "502"}

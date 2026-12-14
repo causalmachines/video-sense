@@ -1,0 +1,11 @@
+{
+  "name": "video-sense",
+  "plugins": [
+    {
+      "name": "video-sense",
+      "source": { "source": "url", "url": "https://github.com/causalmachines/video-sense.git" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

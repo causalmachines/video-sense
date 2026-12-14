@@ -1,0 +1,7 @@
+{
+  "name": "video-sense",
+  "metadata": { "description": "Ask questions about videos; video-sense sends Claude only the relevant frames." },
+  "owner": { "name": "Sathya" },
+  "plugins": [{ "name": "video-sense", "source": "./", "category": "productivity",
+                "description": "Question-aware frame selection with a token budget. Local files and URLs." }]
+}

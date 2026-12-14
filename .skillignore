@@ -1,0 +1,18 @@
+# Agent Skills install-time exclusions: keep the bundle focused on skills/video-sense/.
+.git/
+.venv/
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+.pytest_cache/
+.github/
+.agents/
+.claude-plugin/
+hooks/
+tests/
+eval/
+tools/
+README.md
+CHANGELOG.md
+RELEASE_CHECKLIST.md

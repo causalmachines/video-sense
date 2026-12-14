@@ -1,0 +1,38 @@
+{
+  "name": "video-sense",
+  "version": "0.1.0",
+  "description": "Question-aware video frames for Claude: only the frames your question hinges on, within a token budget. Local and private.",
+  "author": {
+    "name": "Sathya"
+  },
+  "homepage": "https://github.com/causalmachines/video-sense",
+  "repository": "https://github.com/causalmachines/video-sense",
+  "license": "MIT",
+  "keywords": [
+    "video",
+    "frames",
+    "keyframes",
+    "token-budget",
+    "egocentric",
+    "screen-recording",
+    "multimodal"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "video-sense",
+    "shortDescription": "Ask about a video; get only the frames your question needs.",
+    "longDescription": "video-sense indexes a video once, routes your question to an intent, and selects the frames it hinges on within a token budget. Local files are processed entirely on your machine.",
+    "developerName": "Sathya",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Read"
+    ],
+    "websiteURL": "https://github.com/causalmachines/video-sense",
+    "defaultPrompt": [
+      "/video-sense ~/Movies/kitchen.mp4 how many times does she pick up the cup?",
+      "/video-sense ~/Movies/checkout.mov why did the payment fail?",
+      "/video-sense ~/Movies/walkthrough.mp4 where did I leave my keys?"
+    ]
+  }
+}
