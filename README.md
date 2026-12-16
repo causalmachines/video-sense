@@ -13,7 +13,7 @@ A Claude Code skill + Python script. Local files first (screen recordings, phone
 First use runs `setup.py --install` (venv with numpy, onnxruntime, tokenizers, Pillow, then the question-aware models). Without models, video-sense fails open to scene-change frames. Offline: `setup.py --install --models-from DIR` (DIR from `tools/export_models.py`).
 
 ## How it works
-1. Index once (cached): dense 1 fps + scene-cut thumbnails in one ffmpeg pass → fast embeddings → events → semantic embeddings of representatives.
+1. Index once (cached): thumbnails sampled at 1 fps → redundancy filter (a frame is dropped if every 16 px patch mean is close to the last kept frame) → fast embeddings → events → semantic embeddings of representatives.
 2. Claude writes a plan (intent + visual probes); the fallback router covers a missing/invalid plan.
 3. A per-intent strategy picks frames; packing fits them to the token budget (S/M/L tiers); the report lists JPEG paths for Claude to open.
 
