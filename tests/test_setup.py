@@ -49,9 +49,10 @@ def test_accept_license_and_config_mode(tmp_path):
 def test_hook_always_exit_zero(tmp_path):
     hook = Path(__file__).resolve().parent.parent / "hooks" / "scripts" / "check-setup.sh"
     import shutil
-    if not shutil.which("bash"):
+    bash = shutil.which("bash")   # full path: the second run strips PATH, which would hide bash itself
+    if not bash:
         pytest.skip("no bash")
-    r = subprocess.run(["bash", str(hook)], capture_output=True, text=True, env={**os.environ, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
+    r = subprocess.run([bash, str(hook)], capture_output=True, text=True, env={**os.environ, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
     assert r.returncode == 0 and len(r.stdout.strip().splitlines()) <= 1
-    r = subprocess.run(["bash", str(hook)], capture_output=True, text=True, env={"PATH": "/nonexistent", "HOME": str(tmp_path)})
+    r = subprocess.run([bash, str(hook)], capture_output=True, text=True, env={"PATH": "/nonexistent", "HOME": str(tmp_path)})
     assert r.returncode == 0
