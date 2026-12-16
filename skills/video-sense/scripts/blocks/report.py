@@ -53,21 +53,26 @@ def _anchor_line(plan: Plan, picks: list[Pick]) -> str:
 
 def build(source_name: str, info: dict, index_cached: bool, build_s: float, plan: Plan, confidence: dict, picks: list[Pick],
           image_tokens: int, events, notes: list[str], transcript_lines: list[dict], has_sem: bool, first_run_privacy: bool = False,
-          json_mode: bool = False):
+          json_mode: bool = False, persona=None):
     dur, w, h = info["duration"], info["width"], info["height"]
     base = baseline_tokens(dur, w, h)
     if json_mode:
-        return {"source": source_name, "duration": dur,
+        d = {"source": source_name, "duration": dur,
                 "index": {"cached": index_cached, "build_s": build_s}, "plan": plan_dict(plan),
                 "confidence": {"level": confidence["level"], "top_z": round(confidence["top_z"], 2)},
                 "frames": [{"path": p.path, "t": p.t, "event": p.event, "tier": p.tier, "role": p.role,
                             "z": round(p.score, 2), "why": p.why} for p in picks],
                 "tokens": {"images": image_tokens, "budget": plan.budget_tokens, "baseline": base},
                 "notes": notes, "transcript": transcript_lines}
+        if persona and persona.name != "generic":
+            d |= {"persona": persona.name, "answer_format": persona.answer}
+        return d
     ev = {e.id: e for e in events}
     L = ["# video-sense report"]
     L.append(f"- Source: {source_name} · {mmss(dur)} · {w}×{h} · index: " + ("cached" if index_cached else f"built in {build_s:.1f} s"))
     L.append(f"- Plan: intent={plan.intent} · source={plan.source} · probes={json.dumps(plan.probes, ensure_ascii=False)}" + _anchor_line(plan, picks))
+    if persona and persona.name != "generic":
+        L.append(f"- Persona: {persona.name}")
     L.append(f"- Confidence: {confidence['level']} (top z={confidence['top_z']:.1f})")
     L.append(f"- Frames: {len(picks)} · {_k(image_tokens)} image tokens (budget {plan.budget_tokens}) · baseline (claude-video default): {_k(base)}")
     for n in notes:
@@ -75,10 +80,11 @@ def build(source_name: str, info: dict, index_cached: bool, build_s: float, plan
     if first_run_privacy:
         L.append("- Note: local videos are processed entirely on this machine; only the selected frames leave it.")
     L += ["", "## Frames — open every path with the Read tool"]
+    by_screen = persona is not None and plan.intent in persona.own_intents
     for n, p in enumerate(picks, 1):
         e = ev.get(p.event)
         span = f"event {p.event} ({mmss(e.start)}–{mmss(e.end)})" if e else f"event {p.event}"
-        L.append(f"{n}. `{p.path}` · t={mmss(p.t)} · {span} · {p.tier} · {p.role} · z={p.score:.1f} — {p.why}")
+        L.append(f"{n}. `{p.path}` · t={mmss(p.t)} · {span} · {p.tier} · {p.role}" + ("" if by_screen else f" · z={p.score:.1f}") + f" — {p.why}")
     if has_sem:
         top = sorted(events, key=lambda e: (-e.z, e.start))[:10]
         L += ["", "## Events (top 10 by relevance)", "| # | Span | z | Transcript |", "|---|---|---|---|"]
@@ -87,7 +93,9 @@ def build(source_name: str, info: dict, index_cached: bool, build_s: float, plan
             L.append(f"| {e.id} | {mmss(e.start)}–{mmss(e.end)} | {e.z:.1f} | {('“' + line[:60] + '”') if line else ''} |")
     if transcript_lines:
         L += ["", "## Transcript (matching lines)"]
-        L += [f"[{mmss(s['start'])}] {s['text']}" for s in transcript_lines[:12]]
+        L += [f"[{mmss(s['start'])}] {s['text']}" for s in transcript_lines[:persona.transcript_lines if persona else 12]]
+    if persona and persona.answer:
+        L += ["", "## How to answer", persona.answer]
     L += ["", "## Next steps for Claude",
           "- To read small text: `--zoom " + (mmss(picks[0].t) if picks else "mm:ss") + "`",
           "- To try another intent: rerun with `--plan '{...}'`"]

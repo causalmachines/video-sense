@@ -15,7 +15,7 @@ import numpy as np
 
 from . import embed_fast as ef
 from . import embed_sem as es
-from . import models, params as P, probe as pr, subs
+from . import models, params as P, personas, probe as pr, subs
 from .candidates import build_candidates
 from .segment import segment
 from .types import Cand, Event, VSExit
@@ -199,15 +199,18 @@ def build(media: Path, final: Path, key: str, cfg: dict, args, sem_model: str, s
         lap = _Lap()
         start = getattr(args, "start", None) or 0.0
         end = getattr(args, "end", None)
+        persona = personas.get(getattr(args, "persona", None))
+        extra = {"persona": persona} if persona.index_signature else {}
         cands, sharp = build_candidates(media, tmp, info, start, end, cfg["accelerator"] != "cpu",
-                                        getattr(args, "max_candidates", P.MAX_CANDS))
+                                        getattr(args, "max_candidates", P.MAX_CANDS), **extra)
         lap("candidates")
         thumbs = [str(tmp / c.thumb) for c in cands]
         fast = ef.embed_fast(thumbs)
         lap("fast embed")
         if fast is None:
             notes.append("events approximated")
-        events = segment(cands, fast, sharp, info["duration"] if end is None else end)
+        events = segment(cands, fast, sharp, info["duration"] if end is None else end,
+                         P.DENSE_FPS if persona.sharpest_per_s else persona.fps)
         lap("segment")
         sem, rows = _write_sem(tmp, cands, events, sem_model)
         lap("semantic embed")
@@ -287,6 +290,12 @@ def load_or_build(media: Path, key: str, cfg: dict, args, sem_model: str, source
         touch(idx, source_label)
         return idx
     return build(media, final, key, cfg, args, sem_model, source_label, url_ctx)
+
+
+def persona_key(key: str, persona) -> str:
+    """Personas that sample differently need their own index."""
+    sig = persona.index_signature
+    return hashlib.sha1(f"{key}:{sig}".encode()).hexdigest()[:16] if sig else key
 
 
 def cleanup(cfg: dict) -> None:

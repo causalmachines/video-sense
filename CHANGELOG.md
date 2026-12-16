@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.1.0 (unreleased)
+- Personas: generic, developer, student, egocentric, surveillance (`--persona` or the plan's `persona`).
 - Candidates: 1 fps sampling plus a patch-mean redundancy filter; replaces the scene-cut pass and the sparse keyframe mode for videos over 15 min.
 - Question-aware frame selection: event index, two-tier embeddings, 15-intent router, token-budget packing, cache, zoom.
 - Local files first (any container ffprobe opens; VFR, rotation, HDR-safe); URLs via yt-dlp.

@@ -36,6 +36,19 @@ Probes are 1–4 short phrases describing what would be VISIBLE in the frame —
 | "What did she say about the deadline?" | {"intent":"speech","probes":["speaker at a whiteboard"]} |
 | "What did he cook and how long did it take?" | {"intent":"multi","sub_plans":[{"intent":"locate","probes":["finished dish on a plate"]},{"intent":"steps"}]} |
 
+## Pick a persona
+Add `"persona"` to the plan (or pass `--persona`). Infer it from the question and the video; use generic when unsure.
+
+| Persona | Use when |
+|---|---|
+| generic | anything else |
+| developer | screen recording of software: bugs, reproduction steps, testing |
+| student | lecture, talk or meeting: notes, decisions, action items |
+| egocentric | handheld or head-mounted everyday footage: finding things, what someone did |
+| surveillance | fixed camera: who or what moved, and when |
+
+Use intent `steps` or `summary` for repro steps and notes, for example {"persona":"developer","intent":"steps"}. Keep the same persona on reruns and `--zoom`. Follow the report's "How to answer" section.
+
 ## Run
 ```bash
 python3 "${SKILL_DIR}/scripts/video_sense.py" "<path-or-url>" --question "<user question, verbatim>" --plan '<plan JSON>'
