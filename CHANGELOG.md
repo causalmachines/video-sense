@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.1.0 (unreleased)
+- Router-built pipeline (`pipeline` in the plan: dedup, resize, segment, match) and per-persona installs (`setup.py --install --persona X`).
+- Developer persona: OCR picks the smallest frame size that keeps on-screen text (`setup.py --install --ocr`, optional).
 - Personas: generic, developer, student, egocentric, surveillance (`--persona` or the plan's `persona`).
 - Candidates: 1 fps sampling plus a patch-mean redundancy filter; replaces the scene-cut pass and the sparse keyframe mode for videos over 15 min.
 - Question-aware frame selection: event index, two-tier embeddings, 15-intent router, token-budget packing, cache, zoom.

@@ -25,27 +25,32 @@ class Persona:
     detail: str | None = None
     own_intents: frozenset = frozenset()
     transcript_lines: int = 12
+    text_check: bool = False              # size each frame by what OCR can still read (textfit.py)
+    segment: bool = True                  # event segmentation with the fast image model
+    models: tuple = ("fast",)             # installed for this persona
+    ocr: bool = False                     # install the OCR package
     answer: str = ""                      # tells Claude what shape the answer should take
 
     @property
     def index_signature(self) -> str:
         """Empty when indexing is identical to generic, so those indexes are shared."""
-        mine = (self.fps, self.thumb_w, self.patch_px, self.diff_thr, self.sharpest_per_s, self.max_cands)
-        g = Persona("generic")
-        base = (g.fps, g.thumb_w, g.patch_px, g.diff_thr, g.sharpest_per_s, g.max_cands)
+        def key(x):
+            return (x.fps, x.thumb_w, x.patch_px, x.diff_thr, x.sharpest_per_s, x.max_cands, x.segment)
+        mine, base = key(self), key(Persona("generic"))
         return "" if mine == base else repr(mine)
 
 
 PERSONAS = {p.name: p for p in (
-    Persona("generic"),
+    Persona("generic", models=("fast", "siglip-b16")),
     Persona("developer", fps=5.0, thumb_w=640, diff_thr=6.0, max_cands=1500, budget=8000, detail="high",
+            text_check=True, ocr=True,
             own_intents=frozenset({"summary", "steps"}),
             answer="Write numbered reproduction steps in order, each with its [mm:ss] and what changed on screen. "
                    "Then give expected and actual behaviour. Quote on-screen text exactly; mark anything you infer."),
     Persona("student", thumb_w=640, budget=6000, own_intents=frozenset({"summary", "steps"}), transcript_lines=200,
             answer="Write notes by topic with [mm:ss], then decisions and action items. "
                    "Include an owner or date only if it is said or shown."),
-    Persona("egocentric", fps=4.0, diff_thr=14.0, sharpest_per_s=True,
+    Persona("egocentric", models=("fast", "siglip-b16"), fps=4.0, diff_thr=14.0, sharpest_per_s=True,
             answer="Answer briefly with the [mm:ss] and where in the scene it is. Say so if it is not visible."),
     Persona("surveillance", max_cands=1500, budget=4000, own_intents=frozenset({"summary", "steps", "count", "yesno"}),
             answer="Give an event log: [start-end] and what happened. Describe only what is visible; "

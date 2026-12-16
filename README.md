@@ -19,6 +19,10 @@ First use runs `setup.py --install` (venv with numpy, onnxruntime, tokenizers, P
 
 Personas (`--persona` or `"persona"` in the plan): generic, developer (repro steps from screen recordings), student (lecture and meeting notes), egocentric (handheld everyday footage), surveillance (fixed camera). Each changes sampling, budget or selection.
 
+The developer persona can check with OCR that resized frames keep their text: `setup.py --install --ocr`.
+
+Claude builds the pipeline per question (`"pipeline": {"dedup", "resize", "segment", "match"}`), and `setup.py --install --persona X` installs only what a persona needs.
+
 Intents: summary, locate, detail, attribute, count, order, cause, compare, steps, yesno, last_seen, speech, window, followup, multi.
 
 ```bash

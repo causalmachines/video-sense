@@ -23,7 +23,7 @@ def frame_name(n: int, t: float) -> str:
 
 
 def extract_one(src: Path, pick: Pick, out: Path, src_w: int, src_h: int) -> bool:
-    w = TIER_W[pick.tier]
+    w = pick.width or TIER_W[pick.tier]
     vf = (f"scale=-2:{w}" if src_h > src_w else f"scale={w}:-2") + ",format=yuv420p"
     try:
         r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-ss", f"{pick.t:.3f}", "-i", str(src),
@@ -48,7 +48,7 @@ def extract(src: Path, picks: list[Pick], out_dir: Path, thumb_of, src_w: int, s
         th = thumb_of(p)
         if th and Path(th).exists():
             shutil.copyfile(th, dst)
-            p.path, p.tier = str(dst.resolve()), "S"
+            p.path, p.tier, p.width = str(dst.resolve()), "S", 0
             return f"frame t={p.t:.1f} from thumbnail"
         return f"frame t={p.t:.1f} could not be extracted"
 

@@ -199,22 +199,23 @@ def build(media: Path, final: Path, key: str, cfg: dict, args, sem_model: str, s
         lap = _Lap()
         start = getattr(args, "start", None) or 0.0
         end = getattr(args, "end", None)
-        persona = personas.get(getattr(args, "persona", None))
+        persona = getattr(args, "effective_persona", None) or personas.get(getattr(args, "persona", None))
         extra = {"persona": persona} if persona.index_signature else {}
         cands, sharp = build_candidates(media, tmp, info, start, end, cfg["accelerator"] != "cpu",
                                         getattr(args, "max_candidates", P.MAX_CANDS), **extra)
         lap("candidates")
         thumbs = [str(tmp / c.thumb) for c in cands]
-        fast = ef.embed_fast(thumbs)
+        fast = ef.embed_fast(thumbs) if persona.segment else None
         lap("fast embed")
-        if fast is None:
+        if fast is None and persona.segment:
             notes.append("events approximated")
         events = segment(cands, fast, sharp, info["duration"] if end is None else end,
                          P.DENSE_FPS if persona.sharpest_per_s else persona.fps)
         lap("segment")
-        sem, rows = _write_sem(tmp, cands, events, sem_model)
+        match = getattr(args, "match", True)
+        sem, rows = _write_sem(tmp, cands, events, sem_model) if match else (None, [])
         lap("semantic embed")
-        if sem is None:
+        if sem is None and match:
             notes.append("no visual relevance")
         tr = get_transcript(media, info, cfg, getattr(args, "transcript", None) or cfg["transcript"], tmp / "audio", url_ctx)
         shutil.rmtree(tmp / "audio", ignore_errors=True)
@@ -285,7 +286,7 @@ def load_or_build(media: Path, key: str, cfg: dict, args, sem_model: str, source
     if getattr(args, "no_cache", False) and final.exists():
         shutil.rmtree(final, ignore_errors=True)
     if idx:
-        if idx.sem is None and models.load(sem_model) is not None:
+        if idx.sem is None and getattr(args, "match", True) and models.load(sem_model) is not None:
             add_semantic(idx, sem_model)
         touch(idx, source_label)
         return idx

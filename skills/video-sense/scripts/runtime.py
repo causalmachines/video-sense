@@ -93,17 +93,22 @@ def ensure(reexec: bool = True) -> bool:
     return False  # caller uses the stdlib fallback (§5.9)
 
 
-def req_list(gpu: bool = False) -> list[str]:
-    return [("onnxruntime-gpu" + r[len("onnxruntime"):]) if gpu and r.startswith("onnxruntime") else r for r in REQS]
+OCR_REQ = "rapidocr-onnxruntime>=1.3,<2"      # optional: text check for the developer persona
 
 
-def install(gpu: bool = False) -> None:
+def req_list(gpu: bool = False, ocr: bool = False) -> list[str]:
+    return ([OCR_REQ] if ocr else []) + [("onnxruntime-gpu" + r[len("onnxruntime"):]) if gpu and r.startswith("onnxruntime") else r for r in REQS]
+
+
+def install(gpu: bool = False, ocr: bool = False) -> None:
     uv = shutil.which("uv")
     py = venv_python()
     if uv:
-        run([uv, "venv", "--python", "3.11", str(VENV)])
-        run([uv, "pip", "install", "--python", str(py), *req_list(gpu)])
+        if not py.exists():                     # recreating would drop packages another persona added
+            run([uv, "venv", "--python", "3.11", str(VENV)])
+        run([uv, "pip", "install", "--python", str(py), *req_list(gpu, ocr)])
     else:
-        run([sys.executable, "-m", "venv", str(VENV)])
-        run([str(py), "-m", "pip", "install", "-q", *req_list(gpu)])
+        if not py.exists():
+            run([sys.executable, "-m", "venv", str(VENV)])
+        run([str(py), "-m", "pip", "install", "-q", *req_list(gpu, ocr)])
     (VENV / ".ready").write_text(platform_fingerprint())

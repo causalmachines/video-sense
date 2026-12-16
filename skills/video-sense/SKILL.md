@@ -12,10 +12,18 @@ metadata:
 Run the bundled script; it selects question-relevant frames within a token budget and prints a report. Open **every** frame path in the report with the Read tool, then answer from the frames and transcript. Cite times as [mm:ss].
 
 ## Setup (first use in a session)
-1. `python3 "${SKILL_DIR}/scripts/setup.py" --json`
+Use `python3`; if it is missing or opens a store page (Windows), use `python`. Choose the persona first (see below): setup installs only what that persona needs.
+
+1. `python3 "${SKILL_DIR}/scripts/setup.py" --json --persona <persona>`
 2. If `can_proceed` is false: tell the user which binaries are missing and the install command from the output. Never use sudo.
-3. If `first_run` is true or `models_missing` is non-empty: ask ONE question with AskUserQuestion — "Download video-sense's question-aware models (~{download_mb} MB, Apache-2.0)?" Yes (recommended) / Not now. On yes: `python3 "${SKILL_DIR}/scripts/setup.py" --install`. On not now: continue; results use scene-change frames.
+3. If `runtime_ready` is false, `models_missing` is non-empty or `ocr_missing` is true: ask ONE question with AskUserQuestion, naming what will be downloaded (models: ~{download_mb} MB; OCR: the RapidOCR and OpenCV packages). On yes: `python3 "${SKILL_DIR}/scripts/setup.py" --install --persona <persona>`. On not now: continue with reduced quality.
 4. Otherwise proceed silently.
+
+| Persona | Installed |
+|---|---|
+| generic, egocentric | MobileNet (events) and SigLIP Base (query matching) |
+| developer | MobileNet and OCR |
+| student, surveillance | MobileNet |
 
 ## Write a plan (always)
 Before running, classify the question and write a plan as JSON.
@@ -48,6 +56,34 @@ Add `"persona"` to the plan (or pass `--persona`). Infer it from the question an
 | surveillance | fixed camera: who or what moved, and when |
 
 Use intent `steps` or `summary` for repro steps and notes, for example {"persona":"developer","intent":"steps"}. Keep the same persona on reruns and `--zoom`. Follow the report's "How to answer" section.
+
+## Build the pipeline
+You are the router. From the persona AND the question, choose which blocks run and add them as `"pipeline"` in the plan. Leave a key out to take its default. Decide in this order:
+
+1. **Do you need to find something specific?** Set `match` true (SigLIP) and write probes. For overviews, step lists, notes and time windows set it false.
+2. **How small a change matters?** Set `dedup` (redundancy removal):
+   - `light`: keep almost everything. Typed characters, checkboxes, small objects, brief events.
+   - `medium`: ordinary footage.
+   - `strict`: keep only big changes. Slides, long static or noisy video, broad summaries.
+   - `off`: keep every sampled frame. Rarely worth it.
+3. **What detail does the answer need?** Set `resize`:
+   - `small`: the gist is enough (summaries, who or what is present). Cheapest, so more frames fit.
+   - `auto`: normal sizes; the developer persona checks text with OCR.
+   - `text_safe`: the answer depends on reading on-screen text (needs OCR).
+   - `full`: fine visual detail that is not text.
+4. **Do scenes matter?** `segment` true (MobileNet events) unless the video is one continuous static shot and only a time window matters.
+
+| Persona and question | pipeline |
+|---|---|
+| generic, "summarize this" | {"dedup":"strict","resize":"small","match":false} |
+| generic, "when does the dog jump on the sofa?" | {"dedup":"medium","resize":"auto","match":true} |
+| developer, "write repro steps" | {"dedup":"light","resize":"text_safe","match":false} |
+| developer, "why did the payment fail?" | {"dedup":"light","resize":"text_safe","match":true} |
+| student, "notes and action items" | {"dedup":"medium","resize":"auto","match":false} |
+| egocentric, "where did I leave my keys?" | {"dedup":"medium","resize":"auto","match":true} |
+| surveillance, "did anyone come to the door?" | {"dedup":"medium","resize":"small","match":false} |
+
+Changing `dedup` or `segment` builds a new index, so keep them the same on follow-ups unless the last answer missed something. `text_safe` needs OCR and `match` needs SigLIP: if the persona did not install one, run setup for a persona that has it (`--persona generic` for SigLIP, `--persona developer` for OCR) after asking the user.
 
 ## Run
 ```bash

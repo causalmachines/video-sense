@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import runtime  # noqa: E402
+from blocks import personas  # noqa: E402
 from config import CONFIG_DIR, CONFIG_FILE, CACHE_ROOT, get_config, read_env_file, write_settings  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -33,10 +34,15 @@ def _default_models(m: dict) -> list[str]:
     return [k for k, v in m.items() if isinstance(v, dict) and v.get("default")]
 
 
-def _missing_models() -> list[str]:
+def _ocr_installed() -> bool:
+    return any(runtime.VENV.glob("[Ll]ib/**/site-packages/rapidocr_onnxruntime")) or any(
+        runtime.VENV.glob("Lib/site-packages/rapidocr_onnxruntime"))
+
+
+def _missing_models(names: list[str] | None = None) -> list[str]:
     d, m = _model_dir(), _manifest()
     out = []
-    for name in _default_models(m):
+    for name in names or _default_models(m):
         for f in m[name]["files"].values():
             mark = d / (f["name"] + ".verified")
             if not ((d / f["name"]).exists() and mark.exists()):
@@ -73,14 +79,16 @@ def install_hint(missing: list[str]) -> str:
     return "install ffmpeg and yt-dlp (WSL2 recommended on Windows)"
 
 
-def status() -> dict:
+def status(persona: str | None = None) -> dict:
     m = _manifest()
-    miss = _missing_models()
+    p = personas.get(persona)
+    miss = _missing_models(list(p.models))
     mb = sum(f["mb"] for n in miss for f in m[n]["files"].values())
     env = read_env_file(CONFIG_FILE) if CONFIG_FILE.exists() else {}
     return {"can_proceed": not missing_binaries(True), "first_run": env.get("SETUP_COMPLETE", "false").lower() != "true",
             "missing_binaries": missing_binaries(), "runtime_ready": _runtime_ready(), "models_missing": miss,
-            "download_mb": mb, "accelerator": env.get("VIDEO_SENSE_ACCELERATOR") or detect_accelerator(),
+            "download_mb": mb, "persona": p.name, "ocr_missing": p.ocr and not _ocr_installed(),
+            "accelerator": env.get("VIDEO_SENSE_ACCELERATOR") or detect_accelerator(),
             "transcript": env.get("VIDEO_SENSE_TRANSCRIPT", "auto"), "config_file": str(CONFIG_FILE), "version": VERSION}
 
 
@@ -90,7 +98,7 @@ def check() -> int:
         return 1
     if not _runtime_ready():
         return 1
-    return 1 if _missing_models() else 0
+    return 1 if _missing_models(["fast"]) else 0          # every persona needs at least this one
 
 
 def scaffold_config() -> None:
@@ -136,15 +144,17 @@ def download_models(names: list[str], from_dir: str | None = None) -> None:
         raise SystemExit("model download failed")
 
 
-def install(gpu: bool, transcript: str | None, models_from: str | None = None) -> None:
+def install(gpu: bool, transcript: str | None, models_from: str | None = None, ocr: bool = False,
+            persona: str | None = None) -> None:
+    p = personas.get(persona)
     miss = missing_binaries(True)
     if miss and platform.system() == "Darwin" and shutil.which("brew"):
         subprocess.run(["brew", "install", "ffmpeg", "yt-dlp"])
     elif missing_binaries():
         print(f"[video-sense] missing: {', '.join(missing_binaries())}. {install_hint(missing_binaries())}", file=sys.stderr)
     scaffold_config()
-    runtime.install(gpu)
-    download_models(_default_models(_manifest()), models_from)
+    runtime.install(gpu, ocr or p.ocr)
+    download_models(list(p.models), models_from)
     updates = {"SETUP_COMPLETE": "true", "VIDEO_SENSE_ACCELERATOR": detect_accelerator()}
     if transcript:
         updates["VIDEO_SENSE_TRANSCRIPT"] = transcript
@@ -176,6 +186,8 @@ def main(argv=None) -> int:
     g.add_argument("--status", action="store_true")
     g.add_argument("--clean", action="store_true")
     p.add_argument("--gpu", action="store_true")
+    p.add_argument("--persona", choices=sorted(personas.PERSONAS), help="install or check what this persona needs (default: generic)")
+    p.add_argument("--ocr", action="store_true", help="with --install: add OCR for the developer persona's text check")
     p.add_argument("--transcript", choices=["auto", "off", "whisperx", "groq", "openai"])
     p.add_argument("--model")
     p.add_argument("--models-from", metavar="DIR", help="install models from a local directory instead of downloading")
@@ -184,7 +196,7 @@ def main(argv=None) -> int:
     if a.check:
         return check()
     if a.install:
-        install(a.gpu, a.transcript, a.models_from)
+        install(a.gpu, a.transcript, a.models_from, a.ocr, a.persona)
         return 0
     if a.models:
         download_models([a.model] if a.model else _default_models(_manifest()), a.models_from)
@@ -198,7 +210,7 @@ def main(argv=None) -> int:
     if a.clean:
         clean(a.all)
         return 0
-    print(json.dumps(status()))
+    print(json.dumps(status(a.persona)))
     return 0
 
 

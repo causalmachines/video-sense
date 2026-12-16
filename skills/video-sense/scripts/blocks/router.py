@@ -145,6 +145,19 @@ def persona_name(args) -> str:
     return name if isinstance(name, str) and name in personas.PERSONAS else personas.DEFAULT
 
 
+def pipeline_request(args) -> tuple[object, list[str]]:
+    """(the plan's "pipeline" value, intents), read before indexing because it decides what gets built."""
+    if getattr(args, "zoom", None):
+        return None, ["followup"]
+    raw = load_plan_arg(args.plan) if getattr(args, "plan", None) else None
+    if not isinstance(raw, dict) or raw.get("intent") not in INTENTS:
+        return None, [fallback_route(args.question, 1e9).intent]
+    intents = [raw["intent"]]
+    if raw["intent"] == "multi":
+        intents = [s.get("intent") for s in raw.get("sub_plans") or [] if isinstance(s, dict)] or ["locate"]
+    return raw.get("pipeline"), intents
+
+
 def route(args, duration: float, has_last_answer: bool = False, cfg_budget: int = DEFAULT_BUDGET) -> Plan:
     """args needs: question, plan, budget, detail, start, end (any may be None)."""
     notes: list[str] = []

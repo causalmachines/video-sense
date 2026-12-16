@@ -53,19 +53,21 @@ def _anchor_line(plan: Plan, picks: list[Pick]) -> str:
 
 def build(source_name: str, info: dict, index_cached: bool, build_s: float, plan: Plan, confidence: dict, picks: list[Pick],
           image_tokens: int, events, notes: list[str], transcript_lines: list[dict], has_sem: bool, first_run_privacy: bool = False,
-          json_mode: bool = False, persona=None):
+          json_mode: bool = False, persona=None, pipeline: str = ""):
     dur, w, h = info["duration"], info["width"], info["height"]
     base = baseline_tokens(dur, w, h)
     if json_mode:
         d = {"source": source_name, "duration": dur,
                 "index": {"cached": index_cached, "build_s": build_s}, "plan": plan_dict(plan),
                 "confidence": {"level": confidence["level"], "top_z": round(confidence["top_z"], 2)},
-                "frames": [{"path": p.path, "t": p.t, "event": p.event, "tier": p.tier, "role": p.role,
+                "frames": [{"path": p.path, "t": p.t, "event": p.event, "tier": p.tier, "role": p.role, **({"width": p.width} if p.width else {}),
                             "z": round(p.score, 2), "why": p.why} for p in picks],
                 "tokens": {"images": image_tokens, "budget": plan.budget_tokens, "baseline": base},
                 "notes": notes, "transcript": transcript_lines}
         if persona and persona.name != "generic":
             d |= {"persona": persona.name, "answer_format": persona.answer}
+        if pipeline:
+            d["pipeline"] = pipeline
         return d
     ev = {e.id: e for e in events}
     L = ["# video-sense report"]
@@ -73,6 +75,8 @@ def build(source_name: str, info: dict, index_cached: bool, build_s: float, plan
     L.append(f"- Plan: intent={plan.intent} · source={plan.source} · probes={json.dumps(plan.probes, ensure_ascii=False)}" + _anchor_line(plan, picks))
     if persona and persona.name != "generic":
         L.append(f"- Persona: {persona.name}")
+    if pipeline:
+        L.append(f"- Pipeline: {pipeline}")
     L.append(f"- Confidence: {confidence['level']} (top z={confidence['top_z']:.1f})")
     L.append(f"- Frames: {len(picks)} · {_k(image_tokens)} image tokens (budget {plan.budget_tokens}) · baseline (claude-video default): {_k(base)}")
     for n in notes:
@@ -84,7 +88,7 @@ def build(source_name: str, info: dict, index_cached: bool, build_s: float, plan
     for n, p in enumerate(picks, 1):
         e = ev.get(p.event)
         span = f"event {p.event} ({mmss(e.start)}–{mmss(e.end)})" if e else f"event {p.event}"
-        L.append(f"{n}. `{p.path}` · t={mmss(p.t)} · {span} · {p.tier} · {p.role}" + ("" if by_screen else f" · z={p.score:.1f}") + f" — {p.why}")
+        L.append(f"{n}. `{p.path}` · t={mmss(p.t)} · {span} · " + (f"{p.width}px" if p.width else p.tier) + f" · {p.role}" + ("" if by_screen else f" · z={p.score:.1f}") + f" — {p.why}")
     if has_sem:
         top = sorted(events, key=lambda e: (-e.z, e.start))[:10]
         L += ["", "## Events (top 10 by relevance)", "| # | Span | z | Transcript |", "|---|---|---|---|"]

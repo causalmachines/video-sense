@@ -34,6 +34,7 @@ class Pick:
     why: str
     score: float = 0.0
     path: str = ""
+    width: int = 0           # long side chosen by the text check; 0: use the tier size
 
 
 @dataclass

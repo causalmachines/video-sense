@@ -20,5 +20,13 @@ def tier_size(tier: str, src_w: int, src_h: int) -> tuple[int, int]:
     return w, h
 
 
+def pick_tokens(pick, src_w: int, src_h: int) -> int:
+    """Token cost of one pick: its text-checked size if set, else its tier."""
+    if not pick.width:
+        return tier_tokens(pick.tier, src_w, src_h)
+    s = pick.width / max(src_w, src_h)
+    return tokens(max(2, round(src_w * s / 2) * 2), max(2, round(src_h * s / 2) * 2))
+
+
 def tier_tokens(tier: str, src_w: int, src_h: int) -> int:
     return tokens(*tier_size(tier, src_w, src_h))

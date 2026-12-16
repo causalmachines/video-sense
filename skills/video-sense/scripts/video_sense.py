@@ -140,7 +140,7 @@ def get_media(src, cfg, args) -> tuple[Path, str, str, dict | None]:
     return existing[0], key, info.get("title") or src.url, ctx
 
 
-def select_frames(idx, plan: Plan, args, cfg, sem_model: str, notes: list[str], zoom_target: float | None, persona):
+def select_frames(idx, plan: Plan, args, cfg, sem_model: str, notes: list[str], zoom_target: float | None, pipe, persona):
     """Run routing → relevance → strategy → pack. Returns (picks, confidence, ctx_events)."""
     from blocks import embed_sem, personas, relevance, strategies as st, transcript_boost as tb
     from blocks.budget import tier_tokens
@@ -153,8 +153,8 @@ def select_frames(idx, plan: Plan, args, cfg, sem_model: str, notes: list[str], 
 
     def run_one(sub: Plan, budget: int):
         probes = sub.probes
-        emb = embed_sem.embed_texts(probes, sem_model) if probes and idx.sem is not None else None
-        if probes and idx.sem is not None and emb is None:
+        emb = embed_sem.embed_texts(probes, sem_model) if pipe.match and probes and idx.sem is not None else None
+        if probes and idx.sem is not None and emb is None and pipe.match:
             notes.append("no visual relevance")
         scores = tb.seg_scores(idx.transcript, args.question, probes) if idx.transcript else []
         tb.event_boost(idx.events, idx.transcript, scores) if idx.transcript else None
@@ -166,6 +166,9 @@ def select_frames(idx, plan: Plan, args, cfg, sem_model: str, notes: list[str], 
             picks = personas.SELECTORS[persona.name](c, thumbs, persona)
         else:
             picks = st.run_strategy(c, zoom_target)
+        if pipe.resize in ("small", "full"):
+            for p in picks:
+                p.tier = "S" if pipe.resize == "small" else "L"
         notes.extend(n for n in c.notes if n not in notes)
         return picks, rel
 
@@ -194,21 +197,25 @@ def select_frames(idx, plan: Plan, args, cfg, sem_model: str, notes: list[str], 
 
 def run_full(args, src, cfg) -> int:
     from blocks import cache as cc, embed_sem, followup, models, personas, relevance, router, report as rp, extract as ex
-    from blocks.budget import tier_tokens
+    from blocks.budget import pick_tokens
     sem_model = args.model or cfg["model"]
     cc.cleanup(cfg)
     persona = personas.get(router.persona_name(args))
     args.persona = persona.name
+    from blocks import pipeline
+    raw_pipeline, intents = router.pipeline_request(args)
+    pipe = pipeline.build(persona, raw_pipeline, intents, router.NEEDS_PROBES)
+    args.effective_persona, args.match = pipe.persona, pipe.match
     if persona.budget:
         cfg = {**cfg, "budget": persona.budget}
     media, key, label, url_ctx = get_media(src, cfg, args)
     from blocks.types import VSExit as _E
-    k2 = cc.persona_key(cc.window_key(key, args.start, args.end), persona)
+    k2 = cc.persona_key(cc.window_key(key, args.start, args.end), pipe.persona)
     idx = cc.load_or_build(media, k2, cfg, args, sem_model, str(media), url_ctx)
-    notes: list[str] = list(idx.notes)
-    if idx.sem is None and "no visual relevance" not in notes:
+    notes: list[str] = list(idx.notes) + list(pipe.notes)
+    if pipe.match and idx.sem is None and "no visual relevance" not in notes:
         notes.append("no visual relevance")
-    if idx.fast is None and "events approximated" not in notes:
+    if pipe.segment and idx.fast is None and "events approximated" not in notes:
         notes.append("events approximated")
     last = followup.load_last_answer(idx.dir)
     dur = idx.duration
@@ -236,14 +243,20 @@ def run_full(args, src, cfg) -> int:
             zoom_target = followup.target_time(last)
     if persona.budget and not args.budget:
         plan.budget_tokens = persona.budget
+    if pipe.resize == "full":
+        plan.detail = "high"
     if persona.detail:
         plan.detail = persona.detail
     notes += plan.notes
-    picks, rel = select_frames(idx, plan, args, cfg, sem_model, notes, zoom_target, persona)
+    picks, rel = select_frames(idx, plan, args, cfg, sem_model, notes, zoom_target, pipe, persona)
     w, h = idx.meta["width"], idx.meta["height"]
+    if pipe.persona.text_check:
+        from blocks import textfit
+        picks, text_notes = textfit.fit(media, picks, plan.budget_tokens, w, h)
+        notes += text_notes
     out_dir = Path(args.out_dir) if args.out_dir else cc.cache_root() / "out" / k2 / ex.new_run_id()
     notes += ex.extract(media, picks, out_dir, lambda p: idx.thumb(min(range(len(idx.cands)), key=lambda i: abs(idx.cands[i].t - p.t))), w, h)
-    toks = sum(tier_tokens(p.tier, w, h) for p in picks)
+    toks = sum(pick_tokens(p, w, h) for p in picks)
     followup.save_last_answer(idx.dir, plan, picks)
     privacy = False
     flag = cc.cache_root() / ".privacy_shown"
@@ -268,11 +281,14 @@ def run_full(args, src, cfg) -> int:
     conf = {"level": rel.confidence if rel else "low", "top_z": rel.top_z if rel else 0.0}
     if conf["level"] == "low" and plan.intent in persona.own_intents:
         conf["level"] = "n/a (selected by screen changes)"
+    if not pipe.match and plan.intent not in persona.own_intents:
+        conf["level"] = "n/a (no query matching)"
     if conf["level"] == "low" and plan.intent in router.NEEDS_PROBES and "low confidence" not in " ".join(notes):
         notes.append("low confidence — no strong visual match; consider --zoom or different probes")
     notes = list(dict.fromkeys(notes))
     rep = rp.build(label, {"duration": dur, "width": w, "height": h}, idx.cached, idx.build_s, plan, conf, picks, toks,
-                   idx.events, notes, tr_lines, idx.sem is not None, privacy, json_mode=args.json, persona=persona)
+                   idx.events, notes, tr_lines, pipe.match and idx.sem is not None, privacy, json_mode=args.json, persona=persona,
+                   pipeline=pipe.describe())
     if args.debug:
         (out_dir / "debug.json").write_text(json.dumps({"plan": rp.plan_dict(plan), "events": [e.__dict__ for e in idx.events],
                                                         "notes": notes}, default=str, indent=1), encoding="utf-8")

@@ -21,7 +21,8 @@ def test_json_status_shape(tmp_path):
     assert time.time() - t < 5
     d = json.loads(r.stdout)
     assert set(d) == {"can_proceed", "first_run", "missing_binaries", "runtime_ready", "models_missing", "download_mb",
-                      "accelerator", "transcript", "config_file", "version"}
+                      "accelerator", "transcript", "config_file", "version",
+                      "persona", "ocr_missing"}
     assert d["first_run"] is True and d["runtime_ready"] is False and "fast" in d["models_missing"]
     assert d["download_mb"] > 0 and d["version"] == "0.1.0"
 
