@@ -1,19 +1,19 @@
 """Every tunable number lives here (spec §5.10). ★ = affects the index (see INDEX_PARAMS)."""
 THUMB_W = 320              # ★
 DENSE_FPS = 1.0            # ★
-SCENE_THR = 0.20           # ★
+PATCH_PX = 16              # ★ patch side on the thumbnail, for the redundancy filter
+PATCH_DIFF_THR = 8.0       # ★ a frame is kept if any patch mean moves more than this (0-255)
 MAX_CANDS = 600            # ★
-SPARSE_MODE_MIN_S = 900    # ★
 SEG_WIN = 3                # ★
 SEG_K_MAD = 3.0            # ★
 SEG_MIN_LEN_S = 2.0        # ★
+SEG_HARD_D = 0.25          # ★ embedding change that is always a boundary
 SEG_MIN_D = 0.02           # ★ floor on the change threshold (flat videos)
 SEG_MAX_LEN_S = 60.0       # ★
 RETURN_COS = 0.92          # ★
 REPS_PER_EVENT = 3         # ★ (1 if event < 3 s, 2 if < 8 s)
 REPS_SHORT_S = 3.0         # ★
 REPS_MID_S = 8.0           # ★
-DEDUP_S = 0.25             # ★ candidate merge distance
 FALLBACK_EVENT_S = 10.0    # ★ fixed windows when the fast model is missing
 
 BOOST_WIN_S = 3.0
@@ -37,9 +37,9 @@ MAX_TOKENS_PER_IMAGE = 1568
 PICK_DEDUP_S = 0.5
 
 INDEX_PARAMS = [
-    "THUMB_W", "DENSE_FPS", "SCENE_THR", "MAX_CANDS", "SPARSE_MODE_MIN_S", "SEG_WIN", "SEG_K_MAD",
-    "SEG_MIN_LEN_S", "SEG_MIN_D", "SEG_MAX_LEN_S", "RETURN_COS", "REPS_PER_EVENT", "REPS_SHORT_S", "REPS_MID_S",
-    "DEDUP_S", "FALLBACK_EVENT_S",
+    "THUMB_W", "DENSE_FPS", "PATCH_PX", "PATCH_DIFF_THR", "MAX_CANDS", "SEG_WIN", "SEG_K_MAD",
+    "SEG_MIN_LEN_S", "SEG_MIN_D", "SEG_HARD_D", "SEG_MAX_LEN_S", "RETURN_COS", "REPS_PER_EVENT", "REPS_SHORT_S", "REPS_MID_S",
+    "FALLBACK_EVENT_S",
 ]
 
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .params import (FALLBACK_EVENT_S, RETURN_COS, REPS_MID_S, REPS_PER_EVENT, REPS_SHORT_S, SEG_K_MAD,
+from .params import (DENSE_FPS, FALLBACK_EVENT_S, RETURN_COS, REPS_MID_S, REPS_PER_EVENT, REPS_SHORT_S, SEG_HARD_D, SEG_K_MAD,
                      SEG_MAX_LEN_S, SEG_MIN_D, SEG_MIN_LEN_S, SEG_WIN)
 from .types import Cand, Event
 
@@ -26,6 +26,8 @@ def boundaries(E: np.ndarray, t: np.ndarray) -> list[int]:
             run = []
         if j is not None:
             run.append(int(j))
+    # An obvious cut always counts: in a short clip a few big changes can raise the adaptive threshold above themselves.
+    peaks = sorted(set(peaks) | set(np.flatnonzero(raw > SEG_HARD_D).tolist()))
     cuts, last = [0], t[0]
     for i in (np.array(peaks, dtype=int) + 1):
         if t[i] - last >= SEG_MIN_LEN_S:
@@ -34,16 +36,17 @@ def boundaries(E: np.ndarray, t: np.ndarray) -> list[int]:
     return cuts
 
 
-def _force_scene_cuts(cuts: list[int], cands: list[Cand], t: np.ndarray) -> list[int]:
-    out = sorted(set(cuts))
-    for c in cands:
-        if c.src != "scene" or c.i == 0 or c.i in out:
-            continue
-        prev = max(x for x in out if x <= c.i)
-        nxt = [x for x in out if x > c.i]
-        if t[c.i] - t[prev] >= SEG_MIN_LEN_S and (not nxt or t[nxt[0]] - t[c.i] >= 0):
-            out = sorted(out + [c.i])
-    return out
+def _cuts_on_grid(E: np.ndarray, t: np.ndarray, duration: float) -> list[int]:
+    """Run boundaries() on a regular time grid where each instant holds the last kept frame.
+
+    Redundant frames are dropped before this point. Without the grid, neighbours would always differ, which
+    would inflate the median-based change threshold and hide real boundaries.
+    """
+    grid = np.arange(t[0], duration, 1.0 / DENSE_FPS)
+    if len(grid) == 0:
+        return [0]
+    held = np.searchsorted(t, grid + 1e-3, "right") - 1
+    return sorted({0} | {int(held[g]) for g in boundaries(E[held], grid)})
 
 
 def _split_long(cuts: list[int], t: np.ndarray, duration: float) -> list[int]:
@@ -89,7 +92,7 @@ def segment(cands: list[Cand], E: np.ndarray | None, sharp: np.ndarray, duration
             if int((t[i] - t[0]) // FALLBACK_EVENT_S) != int((t[i - 1] - t[0]) // FALLBACK_EVENT_S):
                 cuts.append(i)
     else:
-        cuts = _force_scene_cuts(boundaries(E, t), cands, t)
+        cuts = _cuts_on_grid(E, t, duration)
     cuts = _split_long(cuts, t, duration)
     events: list[Event] = []
     bounds = cuts + [len(t)]

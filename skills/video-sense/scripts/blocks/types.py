@@ -8,7 +8,7 @@ class Cand:
     i: int
     t: float
     thumb: str
-    src: str                 # "dense" | "scene" | "key" | "seek"
+    src: str                 # "dense"
     event: int = -1
 
 
