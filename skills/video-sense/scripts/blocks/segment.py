@@ -36,13 +36,13 @@ def boundaries(E: np.ndarray, t: np.ndarray) -> list[int]:
     return cuts
 
 
-def _cuts_on_grid(E: np.ndarray, t: np.ndarray, duration: float) -> list[int]:
+def _cuts_on_grid(E: np.ndarray, t: np.ndarray, duration: float, fps: float) -> list[int]:
     """Run boundaries() on a regular time grid where each instant holds the last kept frame.
 
     Redundant frames are dropped before this point. Without the grid, neighbours would always differ, which
     would inflate the median-based change threshold and hide real boundaries.
     """
-    grid = np.arange(t[0], duration, 1.0 / DENSE_FPS)
+    grid = np.arange(t[0], duration, 1.0 / fps)
     if len(grid) == 0:
         return [0]
     held = np.searchsorted(t, grid + 1e-3, "right") - 1
@@ -84,7 +84,8 @@ def _pick_reps(idx: list[int], E: np.ndarray | None, sharp: np.ndarray, n: int, 
     return sorted(chosen)
 
 
-def segment(cands: list[Cand], E: np.ndarray | None, sharp: np.ndarray, duration: float) -> list[Event]:
+def segment(cands: list[Cand], E: np.ndarray | None, sharp: np.ndarray, duration: float,
+            fps: float = DENSE_FPS) -> list[Event]:
     t = np.array([c.t for c in cands], dtype=np.float64)
     if E is None:
         cuts = [0]
@@ -92,7 +93,7 @@ def segment(cands: list[Cand], E: np.ndarray | None, sharp: np.ndarray, duration
             if int((t[i] - t[0]) // FALLBACK_EVENT_S) != int((t[i - 1] - t[0]) // FALLBACK_EVENT_S):
                 cuts.append(i)
     else:
-        cuts = _cuts_on_grid(E, t, duration)
+        cuts = _cuts_on_grid(E, t, duration, fps)
     cuts = _split_long(cuts, t, duration)
     events: list[Event] = []
     bounds = cuts + [len(t)]

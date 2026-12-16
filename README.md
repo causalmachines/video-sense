@@ -17,6 +17,8 @@ First use runs `setup.py --install` (venv with numpy, onnxruntime, tokenizers, P
 2. Claude writes a plan (intent + visual probes); the fallback router covers a missing/invalid plan.
 3. A per-intent strategy picks frames; packing fits them to the token budget (S/M/L tiers); the report lists JPEG paths for Claude to open.
 
+Personas (`--persona` or `"persona"` in the plan): generic, developer (repro steps from screen recordings), student (lecture and meeting notes), egocentric (handheld everyday footage), surveillance (fixed camera). Each changes sampling, budget or selection.
+
 Intents: summary, locate, detail, attribute, count, order, cause, compare, steps, yesno, last_seen, speech, window, followup, multi.
 
 ```bash

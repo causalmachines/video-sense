@@ -32,6 +32,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("source", metavar="SOURCE", help="local video file or URL")
     p.add_argument("--question", default="")
     p.add_argument("--plan", default=None, help="plan JSON or @path")
+    p.add_argument("--persona", choices=["generic", "developer", "student", "egocentric", "surveillance"], default=None)
     p.add_argument("--budget", type=int, default=None)
     p.add_argument("--detail", choices=["normal", "high"], default="normal")
     p.add_argument("--start", type=_time_arg, default=None)
@@ -83,6 +84,8 @@ def run_stdlib(args, path: Path, label: str, cfg: dict) -> int:
     out = Path(args.out_dir) if args.out_dir else Path.home() / ".cache/video-sense/out/stdlib" / ex.new_run_id()
     notes += ex.extract(path, picks, out, lambda p: None, info["width"], info["height"])
     notes.insert(0, "question-aware mode off: run setup")
+    if args.persona and args.persona != "generic":
+        notes.insert(1, "persona ignored in question-aware-off mode")
     toks = sum(tier_tokens(p.tier, info["width"], info["height"]) for p in picks)
     rep = rp.build(label, info, False, 0.0, plan, {"level": "low", "top_z": 0.0}, picks, toks, [], notes, [], False, json_mode=args.json)
     print(json.dumps(rep, ensure_ascii=False, indent=1) if args.json else rep, end="" if not args.json else "\n")
@@ -137,9 +140,9 @@ def get_media(src, cfg, args) -> tuple[Path, str, str, dict | None]:
     return existing[0], key, info.get("title") or src.url, ctx
 
 
-def select_frames(idx, plan: Plan, args, cfg, sem_model: str, notes: list[str], zoom_target: float | None):
+def select_frames(idx, plan: Plan, args, cfg, sem_model: str, notes: list[str], zoom_target: float | None, persona):
     """Run routing → relevance → strategy → pack. Returns (picks, confidence, ctx_events)."""
-    from blocks import embed_sem, relevance, strategies as st, transcript_boost as tb
+    from blocks import embed_sem, personas, relevance, strategies as st, transcript_boost as tb
     from blocks.budget import tier_tokens
     from blocks.pack import pack
     w, h = idx.meta["width"], idx.meta["height"]
@@ -158,7 +161,11 @@ def select_frames(idx, plan: Plan, args, cfg, sem_model: str, notes: list[str], 
         rel = relevance.score(idx.events, idx.sem, idx.sem_rows, emb)
         k_hint = max(1, budget // tier_tokens("M", w, h))
         c = st.Ctx(idx.events, idx.cands, idx.sharp, idx.duration, mf, rel, sub, k_hint, idx.transcript, scores)
-        picks = st.run_strategy(c, zoom_target)
+        if sub.intent in persona.own_intents:
+            thumbs = [idx.thumb(i) for i in range(len(idx.cands))]
+            picks = personas.SELECTORS[persona.name](c, thumbs, persona)
+        else:
+            picks = st.run_strategy(c, zoom_target)
         notes.extend(n for n in c.notes if n not in notes)
         return picks, rel
 
@@ -186,13 +193,17 @@ def select_frames(idx, plan: Plan, args, cfg, sem_model: str, notes: list[str], 
 
 
 def run_full(args, src, cfg) -> int:
-    from blocks import cache as cc, embed_sem, followup, models, relevance, router, report as rp, extract as ex
+    from blocks import cache as cc, embed_sem, followup, models, personas, relevance, router, report as rp, extract as ex
     from blocks.budget import tier_tokens
     sem_model = args.model or cfg["model"]
     cc.cleanup(cfg)
+    persona = personas.get(router.persona_name(args))
+    args.persona = persona.name
+    if persona.budget:
+        cfg = {**cfg, "budget": persona.budget}
     media, key, label, url_ctx = get_media(src, cfg, args)
     from blocks.types import VSExit as _E
-    k2 = cc.window_key(key, args.start, args.end)
+    k2 = cc.persona_key(cc.window_key(key, args.start, args.end), persona)
     idx = cc.load_or_build(media, k2, cfg, args, sem_model, str(media), url_ctx)
     notes: list[str] = list(idx.notes)
     if idx.sem is None and "no visual relevance" not in notes:
@@ -223,8 +234,12 @@ def run_full(args, src, cfg) -> int:
         plan = router.route(args, dur, last is not None, cfg["budget"])
         if plan.intent == "followup":
             zoom_target = followup.target_time(last)
+    if persona.budget and not args.budget:
+        plan.budget_tokens = persona.budget
+    if persona.detail:
+        plan.detail = persona.detail
     notes += plan.notes
-    picks, rel = select_frames(idx, plan, args, cfg, sem_model, notes, zoom_target)
+    picks, rel = select_frames(idx, plan, args, cfg, sem_model, notes, zoom_target, persona)
     w, h = idx.meta["width"], idx.meta["height"]
     out_dir = Path(args.out_dir) if args.out_dir else cc.cache_root() / "out" / k2 / ex.new_run_id()
     notes += ex.extract(media, picks, out_dir, lambda p: idx.thumb(min(range(len(idx.cands)), key=lambda i: abs(idx.cands[i].t - p.t))), w, h)
@@ -243,16 +258,21 @@ def run_full(args, src, cfg) -> int:
     if idx.transcript:
         from blocks import transcript_boost as tb
         sc = tb.seg_scores(idx.transcript, args.question, plan.probes)
-        if plan.intent in ("summary", "speech", "steps") or not any(sc):
-            tr_lines = idx.transcript[:12] if plan.intent in ("summary", "speech") else []
+        n_lines = persona.transcript_lines
+        if persona.name == "student" and plan.intent in persona.own_intents:
+            tr_lines = idx.transcript[:n_lines]           # notes need what was said, not only matches
+        elif plan.intent in ("summary", "speech", "steps") or not any(sc):
+            tr_lines = idx.transcript[:n_lines] if plan.intent in ("summary", "speech") else []
         else:
-            tr_lines = [s for s, v in zip(idx.transcript, sc) if v > 0][:12]
+            tr_lines = [s for s, v in zip(idx.transcript, sc) if v > 0][:n_lines]
     conf = {"level": rel.confidence if rel else "low", "top_z": rel.top_z if rel else 0.0}
+    if conf["level"] == "low" and plan.intent in persona.own_intents:
+        conf["level"] = "n/a (selected by screen changes)"
     if conf["level"] == "low" and plan.intent in router.NEEDS_PROBES and "low confidence" not in " ".join(notes):
         notes.append("low confidence — no strong visual match; consider --zoom or different probes")
     notes = list(dict.fromkeys(notes))
     rep = rp.build(label, {"duration": dur, "width": w, "height": h}, idx.cached, idx.build_s, plan, conf, picks, toks,
-                   idx.events, notes, tr_lines, idx.sem is not None, privacy, json_mode=args.json)
+                   idx.events, notes, tr_lines, idx.sem is not None, privacy, json_mode=args.json, persona=persona)
     if args.debug:
         (out_dir / "debug.json").write_text(json.dumps({"plan": rp.plan_dict(plan), "events": [e.__dict__ for e in idx.events],
                                                         "notes": notes}, default=str, indent=1), encoding="utf-8")

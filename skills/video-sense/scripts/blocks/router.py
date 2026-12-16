@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from . import timeparse
+from . import personas, timeparse
 from .params import DEFAULT_BUDGET
 from .types import Plan
 
@@ -134,6 +134,15 @@ def fallback_route(question: str, duration: float, has_last_answer: bool = False
         intent, rel = ("locate", None) if q else ("summary", None)
     probes = fallback_probe(question, intent) if intent in NEEDS_PROBES else []
     return Plan(intent=intent, probes=probes, relation=rel or DEFAULT_RELATION.get(intent), source="fallback")
+
+
+def persona_name(args) -> str:
+    """--persona wins, then the plan's "persona", else generic."""
+    if getattr(args, "persona", None):
+        return args.persona
+    raw = load_plan_arg(args.plan) if getattr(args, "plan", None) else None
+    name = raw.get("persona") if isinstance(raw, dict) else None
+    return name if isinstance(name, str) and name in personas.PERSONAS else personas.DEFAULT
 
 
 def route(args, duration: float, has_last_answer: bool = False, cfg_budget: int = DEFAULT_BUDGET) -> Plan:
