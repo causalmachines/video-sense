@@ -21,3 +21,12 @@ def test_sidecar_preference(tmp_path):
     assert find_sidecar(v).name == "clip [1].en.vtt"
     assert load_sidecar(v)[0]["text"] == "hello"
     assert find_sidecar(tmp_path / "other.mp4") is None
+
+
+def test_unroll_rolling_captions():
+    from blocks.subs import unroll
+    texts = ["open settings", "open settings", "open settings then gaming", "then gaming", "then gaming and save"]
+    segs = [{"start": float(i), "end": float(i + 1), "text": t} for i, t in enumerate(texts)]
+    assert [s["text"] for s in unroll(segs)] == ["open settings", "then gaming", "and save"]
+    apart = [{"start": 0.0, "end": 1.0, "text": "yes"}, {"start": 9.0, "end": 10.0, "text": "yes"}]
+    assert len(unroll(apart)) == 2

@@ -43,7 +43,7 @@ class Persona:
 PERSONAS = {p.name: p for p in (
     Persona("generic", models=("fast", "siglip-b16")),
     Persona("developer", fps=5.0, thumb_w=640, diff_thr=6.0, max_cands=1500, budget=8000, detail="high",
-            text_check=True, ocr=True,
+            text_check=True, ocr=True, transcript_lines=200,
             own_intents=frozenset({"summary", "steps"}),
             answer="Write numbered reproduction steps in order, each with its [mm:ss] and what changed on screen. "
                    "Then give expected and actual behaviour. Quote on-screen text exactly; mark anything you infer."),
@@ -71,6 +71,8 @@ REPLACED_FRAC = 0.3      # student: this share of existing content changing mean
 SCREEN_FRAC = 0.5        # student: as does this share of the whole screen changing
 MOTION_DIFF = 20.0       # surveillance: patch difference from the background that counts as activity
 MOTION_GAP_S = 3.0       # surveillance: quieter gaps than this stay inside one episode
+FAINT_DIFF = 30          # developer: weaker pixel changes (hover highlights, compression noise) are ignored
+POINTER_W, POINTER_H = 15, 24   # developer: the largest mouse pointer, in pixels of a 1280-wide screen
 
 
 def _means(paths: list[str], patch_px: int):
@@ -110,6 +112,42 @@ def _pick(c, i: int, role: str, why: str, score: float, tier: str = "M") -> Pick
     return Pick(t=c.cands[i].t, event=c.cands[i].event, tier=tier, role=role, why=why[:60], score=score)
 
 
+def _blobs(mask) -> list[tuple[int, int]]:
+    """(width, height) of each connected group of changed pixels."""
+    todo = set(zip(*(axis.tolist() for axis in mask.nonzero())))
+    out = []
+    while todo:
+        stack = [todo.pop()]
+        ys, xs = [stack[0][0]], [stack[0][1]]
+        while stack:
+            y, x = stack.pop()
+            for near in ((y + dy, x + dx) for dy in (-2, -1, 0, 1, 2) for dx in (-2, -1, 0, 1, 2)):
+                if near in todo:
+                    todo.remove(near)
+                    stack.append(near)
+                    ys.append(near[0])
+                    xs.append(near[1])
+        out.append((max(xs) - min(xs) + 1, max(ys) - min(ys) + 1))
+    return out
+
+
+def only_pointer_moved(a: str, b: str) -> bool:
+    """True if two thumbnails differ by nothing more than a mouse pointer (or not visibly at all).
+
+    A pointer that moved leaves at most two small, narrow blobs. A checkbox is wider than a pointer and
+    typed words form a long blob, so both count as changes.
+    """
+    import numpy as np
+    from PIL import Image
+    x, y = (np.asarray(Image.open(p).convert("RGB"), dtype=np.int16) for p in (a, b))
+    mask = np.abs(x - y).max(axis=-1) > FAINT_DIFF
+    if mask.mean() > 0.01:                        # far too much for a pointer; skip the blob search
+        return False
+    scale = x.shape[1] / 1280
+    blobs = _blobs(mask)
+    return len(blobs) <= 2 and all(w <= POINTER_W * scale and h <= POINTER_H * scale for w, h in blobs)
+
+
 def repro_picks(c, thumbs: list[str], persona: Persona) -> list[Pick]:
     """Developer: group bursts of screen changes into actions; show the screen before and after each."""
     n = len(c.cands)
@@ -123,6 +161,12 @@ def repro_picks(c, thumbs: list[str], persona: Persona) -> list[Pick]:
         else:
             bursts.append([i])
 
+    # drop "actions" that were only the mouse moving, before they compete for the budget
+    bursts = [b for b in bursts if not only_pointer_moved(thumbs[b[0] - 1], thumbs[b[-1]])]
+    if not bursts:
+        c.notes.append("only the mouse pointer moved")
+        return [_pick(c, n - 1, "primary", "the screen does not change", 1.0)]
+
     def size(b):
         return sum(_changed_fraction(m[i], m[i - 1], persona.diff_thr) for i in b)
 
@@ -133,7 +177,13 @@ def repro_picks(c, thumbs: list[str], persona: Persona) -> list[Pick]:
         for i, label in ((b[0] - 1, f"before action {k}"), (b[-1], f"after action {k}")):
             labels, score = frames.setdefault(i, [[], 0.0])
             frames[i] = [labels + [label], max(score, size(b))]
-    out = [_pick(c, i, "primary", ", ".join(labels), score) for i, (labels, score) in sorted(frames.items())]
+    merged: list[list] = []                        # near-identical frames collapse into the later one
+    for i, (labels, score) in sorted(frames.items()):
+        if merged and only_pointer_moved(thumbs[merged[-1][0]], thumbs[i]):
+            merged[-1] = [i, merged[-1][1] + labels, max(score, merged[-1][2])]
+        else:
+            merged.append([i, labels, score])
+    out = [_pick(c, i, "primary", ", ".join(labels), score) for i, labels, score in merged]
     out[-1].tier, out[-1].why = "L", f"final state, {out[-1].why}"[:60]
     if len(chosen) < len(bursts):
         c.notes.append(f"showing {len(chosen)} of {len(bursts)} screen changes; raise --budget or use --start/--end")

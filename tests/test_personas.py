@@ -32,6 +32,18 @@ def test_developer_shows_before_and_after_each_action(tmp_path):
     assert picks[-1].tier == "L"
 
 
+def test_pointer_movement_is_not_an_action(tmp_path):
+    pointer_a, pointer_b, checkbox = (40, 40, 42, 44), (200, 100, 202, 104), (100, 60, 107, 67)   # 320 px wide screen
+    c, thumbs = _ctx(tmp_path, [(0.0, pointer_a), (5.0, pointer_b), (9.0, checkbox)], 12.0)
+    assert personas.only_pointer_moved(thumbs[0], thumbs[1])
+    assert not personas.only_pointer_moved(thumbs[0], thumbs[2])
+
+
+def test_only_pointer_movement_gives_one_frame(tmp_path):
+    c, thumbs = _ctx(tmp_path, [(0.0, (40, 40, 42, 44)), (5.0, (200, 100, 202, 104))], 10.0)
+    assert len(personas.repro_picks(c, thumbs, personas.get("developer"))) == 1
+
+
 def test_student_takes_each_slide_when_most_complete(tmp_path):
     c, thumbs = _ctx(tmp_path, [(0.0, None), (10.0, SMALL), (40.0, HUGE)], 60.0)
     picks = personas.slide_picks(c, thumbs, personas.get("student"))

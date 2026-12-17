@@ -34,6 +34,23 @@ def _parse_cues(text: str) -> list[dict]:
     return out
 
 
+def unroll(segments: list[dict]) -> list[dict]:
+    """Collapse rolling captions (YouTube auto-captions repeat each line two or three times)."""
+    out: list[dict] = []
+    last, end = "", -1.0
+    for s in segments:
+        text = s["text"]
+        if s["start"] - end <= 0.1:                 # only touching cues; a later repeat is real speech
+            if text == last:
+                end = s["end"]
+                continue
+            if last and text.startswith(last + " "):
+                text = text[len(last):].strip()
+        out.append({**s, "text": text})
+        last, end = text, s["end"]
+    return out
+
+
 def parse_srt(text: str) -> list[dict]:
     return _parse_cues(text.lstrip("﻿"))
 

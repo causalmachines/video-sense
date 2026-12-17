@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.1.0 (unreleased)
+- Developer persona: mouse-pointer movement is not treated as an action, near-identical frames are merged, and reports include captions.
+- Reports say how many image tokens were saved compared with sending the video unfiltered (1 frame per second, full resolution).
 - Router-built pipeline (`pipeline` in the plan: dedup, resize, segment, match) and per-persona installs (`setup.py --install --persona X`).
 - Developer persona: OCR picks the smallest frame size that keeps on-screen text (`setup.py --install --ocr`, optional).
 - Personas: generic, developer, student, egocentric, surveillance (`--persona` or the plan's `persona`).

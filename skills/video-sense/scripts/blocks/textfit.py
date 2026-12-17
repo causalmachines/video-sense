@@ -101,10 +101,15 @@ def _full_frame(media: Path, t: float, out: Path) -> bool:
 
 
 def _trim(picks: list[Pick], budget: int, w: int, h: int) -> list[Pick]:
-    """Drop the least significant frames (never the first or last) until the sizes fit the budget."""
+    """Drop frames until the sizes fit the budget, keeping the rest spread over time.
+
+    Never drops the first or last. Each round removes the frame that leaves the shortest hole, so a stretch of
+    small changes (ticking boxes in a dialog) is thinned but not wiped out; ties go to the smaller change.
+    """
     kept = list(picks)
     while len(kept) > 2 and sum(pick_tokens(p, w, h) for p in kept) > budget:
-        kept.remove(min(kept[1:-1], key=lambda p: (p.score, -p.t)))
+        i = min(range(1, len(kept) - 1), key=lambda i: (kept[i + 1].t - kept[i - 1].t, kept[i].score))
+        del kept[i]
     return kept
 
 

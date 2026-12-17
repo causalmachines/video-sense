@@ -272,10 +272,12 @@ def run_full(args, src, cfg) -> int:
         from blocks import transcript_boost as tb
         sc = tb.seg_scores(idx.transcript, args.question, plan.probes)
         n_lines = persona.transcript_lines
-        if persona.name == "student" and plan.intent in persona.own_intents:
-            tr_lines = idx.transcript[:n_lines]           # notes need what was said, not only matches
+        from blocks.subs import unroll
+        spoken = unroll(idx.transcript)
+        if persona.name == "developer" or (persona.name == "student" and plan.intent in persona.own_intents):
+            tr_lines = spoken[:n_lines]                  # steps and notes need what was said, not only matches
         elif plan.intent in ("summary", "speech", "steps") or not any(sc):
-            tr_lines = idx.transcript[:n_lines] if plan.intent in ("summary", "speech") else []
+            tr_lines = spoken[:n_lines] if plan.intent in ("summary", "speech") else []
         else:
             tr_lines = [s for s, v in zip(idx.transcript, sc) if v > 0][:n_lines]
     conf = {"level": rel.confidence if rel else "low", "top_z": rel.top_z if rel else 0.0}

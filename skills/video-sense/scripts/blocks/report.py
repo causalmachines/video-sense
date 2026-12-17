@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 
 from .budget import tokens
-from .params import Z_CONF_HIGH
+from .params import MAX_TOKENS_PER_IMAGE, Z_CONF_HIGH
 from .types import Pick, Plan, mmss
 
 
@@ -28,6 +28,22 @@ def baseline_tokens(duration: float, src_w: int, src_h: int) -> int:
     from .budget import tier_size
     w, h = tier_size("M", src_w, src_h)
     return auto_frames(duration) * tokens(w, h)
+
+
+def native_tokens(duration: float, src_w: int, src_h: int) -> int:
+    """Image tokens for watching the whole video unfiltered: one frame per second at source resolution,
+    shrunk only as far as the per-image cap requires. Audio and transcript are not counted."""
+    w, h = src_w, src_h
+    while tokens(w, h) > MAX_TOKENS_PER_IMAGE:
+        w, h = int(w * 0.99), int(h * 0.99)
+    return max(1, math.ceil(duration)) * tokens(w, h)
+
+
+def savings_line(used: int, native: int) -> str:
+    saved = native - used
+    pct = round(100 * abs(saved) / native) if native else 0
+    what = f"saved {_k(saved)} tokens ({pct}%)" if saved >= 0 else f"used {_k(-saved)} MORE tokens ({pct}% over)"
+    return f"{what} compared with native video ({_k(native)}: every second at full resolution)"
 
 
 def plan_dict(plan: Plan) -> dict:
@@ -56,13 +72,15 @@ def build(source_name: str, info: dict, index_cached: bool, build_s: float, plan
           json_mode: bool = False, persona=None, pipeline: str = ""):
     dur, w, h = info["duration"], info["width"], info["height"]
     base = baseline_tokens(dur, w, h)
+    native = native_tokens(dur, w, h)
     if json_mode:
         d = {"source": source_name, "duration": dur,
                 "index": {"cached": index_cached, "build_s": build_s}, "plan": plan_dict(plan),
                 "confidence": {"level": confidence["level"], "top_z": round(confidence["top_z"], 2)},
                 "frames": [{"path": p.path, "t": p.t, "event": p.event, "tier": p.tier, "role": p.role, **({"width": p.width} if p.width else {}),
                             "z": round(p.score, 2), "why": p.why} for p in picks],
-                "tokens": {"images": image_tokens, "budget": plan.budget_tokens, "baseline": base},
+                "tokens": {"images": image_tokens, "budget": plan.budget_tokens, "baseline": base,
+                           "native": native, "saved": native - image_tokens},
                 "notes": notes, "transcript": transcript_lines}
         if persona and persona.name != "generic":
             d |= {"persona": persona.name, "answer_format": persona.answer}
@@ -79,6 +97,7 @@ def build(source_name: str, info: dict, index_cached: bool, build_s: float, plan
         L.append(f"- Pipeline: {pipeline}")
     L.append(f"- Confidence: {confidence['level']} (top z={confidence['top_z']:.1f})")
     L.append(f"- Frames: {len(picks)} · {_k(image_tokens)} image tokens (budget {plan.budget_tokens}) · baseline (claude-video default): {_k(base)}")
+    L.append(f"- Token savings: {savings_line(image_tokens, native)}")
     for n in notes:
         L.append(f"- Note: {n}")
     if first_run_privacy:

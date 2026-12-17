@@ -93,6 +93,7 @@ Works the same for local files and URLs. Pass local paths exactly as the user ga
 Add `--budget 8000` only if the user wants more thoroughness; default is 3000 image tokens.
 
 ## Read the report
+- End your answer with the report's "Token savings" line, so the user sees what was saved compared with sending the whole video. If you reran, add up the frame tokens of all runs first.
 - Open every listed frame path with Read (parallel reads are fine).
 - If Confidence is low, say so, and either rerun with better probes or with `--zoom <time>`.
 - If text in a frame is too small to read, rerun with `--zoom <time>`.

@@ -25,7 +25,8 @@ def test_markdown_layout():
     lines = md.splitlines()
     assert lines[1].startswith("- Source: demo.mp4 · 01:00 · 1920×1080 · index: cached")
     assert lines[2].startswith("- Plan: intent=locate · source=claude")
-    assert lines[3].startswith("- Confidence:") and lines[4].startswith("- Frames:") and lines[5] == "- Note: n1"
+    assert lines[3].startswith("- Confidence:") and lines[4].startswith("- Frames:")
+    assert lines[5].startswith("- Token savings: saved ") and lines[6] == "- Note: n1"
     frames = [ln for ln in lines if ln[:2].rstrip(".").isdigit() and "`/abs" in ln]
     assert frames and all("— " in ln for ln in frames)
 
@@ -35,6 +36,15 @@ def test_json_shape():
     assert set(d) == {"source", "duration", "index", "plan", "confidence", "frames", "tokens", "notes", "transcript"}
     assert set(d["frames"][0]) == {"path", "t", "event", "tier", "role", "z", "why"}
     json.dumps(d)
+
+
+def test_native_comparison():
+    assert report.native_tokens(10, 640, 360) == 10 * 23 * 13                # small frames are not shrunk
+    assert report.native_tokens(1, 3840, 2160) <= 1568                       # large ones respect the cap
+    assert "saved ~9.0k tokens (90%)" in report.savings_line(1000, 10000)
+    assert "MORE" in report.savings_line(1200, 1000)
+    d = _build(True)["tokens"]
+    assert d["saved"] == d["native"] - d["images"]
 
 
 def test_baseline_table():

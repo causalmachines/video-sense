@@ -26,10 +26,17 @@ def test_picks_the_smallest_size_that_keeps_text():
     assert textfit.smallest_side(im, lambda im: []) is None
 
 
+def test_trim_stays_spread_over_time():
+    times = [0, 1, 2, 3, 50, 60, 70, 90]
+    picks = [Pick(t=float(t), event=0, tier="M", role="primary", why="", score=9 if t < 4 else 1, width=1280) for t in times]
+    kept = [p.t for p in textfit._trim(picks, 5 * pick_tokens(picks[0], 1920, 1080), 1920, 1080)]
+    assert kept[0] == 0.0 and kept[-1] == 90.0 and {50.0, 70.0} <= set(kept)     # small late changes survive
+
+
 def test_trim_keeps_first_and_last():
     picks = [Pick(t=float(i), event=0, tier="M", role="primary", why="", score=s, width=1280) for i, s in enumerate([0, 3, 1, 0])]
     cost = pick_tokens(picks[0], 1920, 1080)
-    assert [p.t for p in textfit._trim(picks, 3 * cost, 1920, 1080)] == [0.0, 1.0, 3.0]
+    assert [p.t for p in textfit._trim(picks, 3 * cost, 1920, 1080)] == [0.0, 1.0, 3.0]  # equal holes: keep the bigger change
 
 
 def test_missing_ocr_fails_open(monkeypatch):
