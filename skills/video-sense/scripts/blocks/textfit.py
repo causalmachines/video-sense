@@ -22,13 +22,27 @@ TEXT_KEEP = 0.95                   # share of reference characters that must sur
 LINE_MATCH = 0.9                   # similarity at which a line counts as read
 
 
+def _ocr_device() -> dict:
+    """RapidOCR keyword arguments that put its three models on the GPU when the config says so."""
+    from config import get_config
+
+    from .models import preload_cuda
+    if get_config()["accelerator"] != "cuda":
+        return {}
+    import onnxruntime as ort
+    if "CUDAExecutionProvider" not in ort.get_available_providers():
+        return {}
+    preload_cuda(ort)
+    return {"det_use_cuda": True, "cls_use_cuda": True, "rec_use_cuda": True}
+
+
 @lru_cache(maxsize=1)
 def engine():
     """Return image -> [text lines], or None when OCR is not installed."""
     try:
         import numpy as np
         from rapidocr_onnxruntime import RapidOCR
-        ocr = RapidOCR()
+        ocr = RapidOCR(**_ocr_device())
     except Exception:  # noqa: BLE001 - optional dependency, fail open
         return None
 

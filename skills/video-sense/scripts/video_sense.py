@@ -39,7 +39,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--end", type=_time_arg, default=None)
     p.add_argument("--zoom", default=None, help="TIME or event:N")
     p.add_argument("--model", choices=["siglip-b16", "mobileclip2-s2"], default=None)
-    p.add_argument("--transcript", choices=["auto", "off", "whisperx", "groq", "openai"], default=None)
+    p.add_argument("--transcript", choices=["auto", "off"], default=None)
     p.add_argument("--no-cache", action="store_true")
     p.add_argument("--max-candidates", type=int, default=600)
     p.add_argument("--json", action="store_true")
@@ -210,6 +210,10 @@ def run_full(args, src, cfg) -> int:
         cfg = {**cfg, "budget": persona.budget}
     media, key, label, url_ctx = get_media(src, cfg, args)
     from blocks.types import VSExit as _E
+    from config import choose_accelerator
+    from blocks import probe as _probe
+    span = (_probe.probe(media)["duration"] if args.end is None else args.end) - (args.start or 0.0)
+    cfg = {**cfg, "accelerator": choose_accelerator(span, persona.text_check)}
     k2 = cc.persona_key(cc.window_key(key, args.start, args.end), pipe.persona)
     idx = cc.load_or_build(media, k2, cfg, args, sem_model, str(media), url_ctx)
     notes: list[str] = list(idx.notes) + list(pipe.notes)

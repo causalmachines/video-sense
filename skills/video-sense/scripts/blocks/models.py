@@ -143,11 +143,24 @@ class Loaded:
         return self._sessions[key]
 
 
+def preload_cuda(ort) -> None:
+    """Load the CUDA and cuDNN libraries installed by pip, which are not on the system path."""
+    if os.name == "nt":
+        # cuDNN loads its sub-libraries by name while running, so their folders must be on PATH
+        found = [str(d) for d in Path(ort.__file__).parent.parent.glob("nvidia/*/bin")]
+        path = os.environ.get("PATH", "")
+        os.environ["PATH"] = os.pathsep.join([*(d for d in found if d not in path), path])
+    if hasattr(ort, "preload_dlls"):
+        ort.preload_dlls()
+
+
 def _session(path: Path, accelerator: str):
     import onnxruntime as ort
     so = ort.SessionOptions()
     so.intra_op_num_threads = min(8, os.cpu_count() or 1)
     so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    if accelerator == "cuda":
+        preload_cuda(ort)
     avail = set(ort.get_available_providers())
     provs = [p for p in PROVIDERS[accelerator] if p in avail] or ["CPUExecutionProvider"]
     return ort.InferenceSession(str(path), so, providers=provs)

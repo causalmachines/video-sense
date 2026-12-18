@@ -8,7 +8,7 @@ for interpreter in python3 python; do
     if "$interpreter" "$SETUP_SCRIPT" --check >/dev/null 2>&1; then
       exit 0
     fi
-    echo 'video-sense: setup incomplete — run /video-sense once to finish (≈210 MB download).'
+    echo 'video-sense: setup incomplete — run /video-sense once to finish (about 410 MB download).'
     exit 0
   fi
 done

@@ -11,7 +11,6 @@ from pathlib import Path
 
 CONFIG_DIR = Path.home() / '.config' / 'video-sense'
 CONFIG_FILE = CONFIG_DIR / '.env'
-BACKENDS = {'auto', 'groq', 'openai', 'whisperx', 'none'}
 
 
 class ConfigError(ValueError):
@@ -90,37 +89,38 @@ def write_settings(values: dict[str, str], path: Path | None = None) -> None:
         Path(name).unlink(missing_ok=True)
 
 
-def load_api_key(preferred: str | None = None) -> tuple[str | None, str | None]:
-    candidates = [('groq', 'GROQ_API_KEY'), ('openai', 'OPENAI_API_KEY')]
-    for backend, name in candidates:
-        if preferred is not None and backend != preferred:
-            continue
-        value = os.environ.get(name, '').strip()
-        if not value:
-            for path in (CONFIG_FILE, Path.cwd() / '.env'):
-                value = read_env_file(path).get(name, '').strip()
-                if value:
-                    break
-        if value:
-            return backend, value
-    return None, None
-
-
 CACHE_ROOT = Path.home() / '.cache' / 'video-sense'
 MODELS = {'siglip-b16', 'mobileclip2-s2'}
-TRANSCRIPTS = {'auto', 'off', 'whisperx', 'groq', 'openai'}
+TRANSCRIPTS = {'auto', 'off'}                     # auto = captions only; audio is never transcribed
+OLD_TRANSCRIPTS = {'whisperx', 'groq', 'openai'}  # earlier settings: treated as auto
 ACCELERATORS = {'coreml', 'cuda', 'cpu'}
 
 
-def get_config(*, backend_override: str | None = None) -> dict:
+_chosen: str | None = None
+
+
+def choose_accelerator(duration: float, needs_ocr: bool) -> str:
+    """Use the configured GPU only where it pays off: long videos, or OCR. Short videos are faster on the CPU."""
+    global _chosen
+    _chosen = None                       # forget an earlier choice before reading the setting
+    cfg = get_config()
+    wanted = cfg['accelerator']
+    if wanted != 'cpu' and duration < cfg['gpu_min_seconds'] and not needs_ocr:
+        _chosen = 'cpu'
+    return _chosen or wanted
+
+
+def get_config() -> dict:
     file_values = read_env_file()
 
     def setting(name, default=''):
         return os.environ.get(name, file_values.get(name, default)).strip()
 
-    transcript = backend_override if backend_override is not None else setting('VIDEO_SENSE_TRANSCRIPT', 'auto')
+    transcript = setting('VIDEO_SENSE_TRANSCRIPT', 'auto')
+    if transcript in OLD_TRANSCRIPTS:
+        transcript = 'auto'
     if transcript not in TRANSCRIPTS:
-        raise ConfigError('VIDEO_SENSE_TRANSCRIPT must be auto, off, whisperx, groq, or openai.')
+        raise ConfigError('VIDEO_SENSE_TRANSCRIPT must be auto or off.')
     model = setting('VIDEO_SENSE_MODEL', 'siglip-b16')
     if model not in MODELS:
         raise ConfigError('VIDEO_SENSE_MODEL must be siglip-b16 or mobileclip2-s2.')
@@ -131,23 +131,16 @@ def get_config(*, backend_override: str | None = None) -> dict:
         'model': model,
         'budget': int(positive_number(setting('VIDEO_SENSE_BUDGET', '3000'), 'VIDEO_SENSE_BUDGET')),
         'transcript': transcript,
-        'accelerator': accel if accel in ACCELERATORS else 'cpu',
+        'accelerator': _chosen or (accel if accel in ACCELERATORS else 'cpu'),
+        'gpu_min_seconds': float(setting('VIDEO_SENSE_GPU_MIN_SECONDS', '300')),
         'keep_media_days': positive_number(setting('VIDEO_SENSE_KEEP_MEDIA_DAYS', '7'), 'VIDEO_SENSE_KEEP_MEDIA_DAYS'),
         'index_ttl_days': positive_number(setting('VIDEO_SENSE_INDEX_TTL_DAYS', '30'), 'VIDEO_SENSE_INDEX_TTL_DAYS'),
         'model_dir': Path(setting('VIDEO_SENSE_MODEL_DIR') or CACHE_ROOT / 'models').expanduser(),
         'accepted': {k[len('VIDEO_SENSE_ACCEPTED_'):].lower().replace('_', '-'): v.lower() == 'true'
                      for k, v in file_values.items() if k.startswith('VIDEO_SENSE_ACCEPTED_')},
-        'whisper_backend': 'none' if transcript == 'off' else ('auto' if transcript == 'auto' else transcript),
         'sub_lang': setting('VIDEO_SENSE_SUB_LANG', 'auto'),
         'cookies_file': setting('VIDEO_SENSE_COOKIES_FILE'),
         'cookies_from_browser': setting('VIDEO_SENSE_COOKIES_FROM_BROWSER'),
-        'whisperx_bin': setting('VIDEO_SENSE_WHISPERX_BIN'),
-        'whisperx_model': setting('VIDEO_SENSE_WHISPERX_MODEL', 'small'),
-        'whisperx_device': setting('VIDEO_SENSE_WHISPERX_DEVICE', 'cpu'),
-        'whisperx_compute_type': setting('VIDEO_SENSE_WHISPERX_COMPUTE_TYPE', 'int8'),
-        'whisperx_batch_size': setting('VIDEO_SENSE_WHISPERX_BATCH_SIZE', '8'),
-        'whisperx_language': setting('VIDEO_SENSE_WHISPERX_LANGUAGE'),
-        'whisperx_timeout': setting('VIDEO_SENSE_WHISPERX_TIMEOUT'),
     }
 
 

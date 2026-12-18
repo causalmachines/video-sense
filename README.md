@@ -3,14 +3,14 @@
 Ask a question about a video; Claude sees **only the frames the question hinges on**, within a token budget.
 A Claude Code skill + Python script. Local files first (screen recordings, phone/camera videos, egocentric captures); URLs via yt-dlp.
 
-> Status: v0.1.0 in development. The pipeline passes its fixture acceptance tests with real models; model files are not yet on the release page and benchmark numbers don't exist yet (see CHANGELOG, `eval/perf.md`).
+> Status: v0.1.0 in development. The pipeline passes its fixture acceptance tests with real models. Benchmark numbers don't exist yet (see CHANGELOG, `eval/perf.md`).
 
 ## Install
 ```
 /plugin marketplace add causalmachines/video-sense
 /plugin install video-sense@video-sense
 ```
-First use runs `setup.py --install` (venv with numpy, onnxruntime, tokenizers, Pillow, then the question-aware models). Without models, video-sense fails open to scene-change frames. Offline: `setup.py --install --models-from DIR` (DIR from `tools/export_models.py`).
+First use runs `setup.py --install`: a private Python environment with pinned packages (see [Dependency versions](#dependency-versions)), then the question-aware models (about 410 MB). Without models, video-sense fails open to scene-change frames. On an NVIDIA GPU, add `--gpu` (CUDA 12); it is used for videos of 5 minutes or more, or when OCR runs. Offline: `setup.py --install --models-from DIR` (DIR from `tools/export_models.py`).
 
 ## How it works
 1. Index once (cached): thumbnails sampled at 1 fps → redundancy filter (a frame is dropped if every 16 px patch mean is close to the last kept frame) → fast embeddings → events → semantic embeddings of representatives.
@@ -25,6 +25,8 @@ Claude builds the pipeline per question (`"pipeline": {"dedup", "resize", "segme
 
 Intents: summary, locate, detail, attribute, count, order, cause, compare, steps, yesno, last_seen, speech, window, followup, multi.
 
+Speech: audio is **not** transcribed. The transcript is read only from captions that already exist (the platform's captions for a URL, a `.srt`/`.vtt` next to the file, or subtitles inside the file). A video without captions has no transcript, and the report says so.
+
 ```bash
 python3 skills/video-sense/scripts/video_sense.py "~/Movies/demo.mp4" --question "why did the payment fail?" \
   --plan '{"intent":"cause","probes":["red error message in a terminal"]}'
@@ -32,8 +34,36 @@ python3 skills/video-sense/scripts/video_sense.py demo.mp4 --zoom 04:12     # de
 ```
 Exit codes: 0 ok · 2 bad arguments · 3 source not found/download failed · 4 cannot decode · 5 ffmpeg/ffprobe missing.
 
-## Privacy
-Local videos are processed entirely on this machine; only the selected frames (and, if you configured cloud Whisper, the audio track) leave it. Outputs are written under `~/.cache/video-sense/`, never next to your video. Secrets live only in `~/.config/video-sense/.env` (mode 0600).
+## What it runs, downloads and sends
+**Sends nothing about your video.** video-sense makes no network request that carries your video, its audio, frames, questions or file names. The frames it picks are read by Claude itself, like any file Claude opens in your session.
+
+**Runs on your machine**
+- `ffmpeg` and `ffprobe` (must be installed) to decode video and cut frames. `yt-dlp` (must be installed) for URLs.
+- Python scripts under `skills/video-sense/scripts/`, started by the skill. The only hook is a session-start check (`hooks/scripts/check-setup.sh`) that prints one line and changes nothing.
+- ONNX models (MobileNetV3-Small, SigLIP base) and, optionally, RapidOCR for the developer persona. Hardware video decoding (`-hwaccel auto`) and the NVIDIA GPU are used when configured.
+
+**Downloads, only during setup or when you give a URL**
+- Python packages from PyPI into `~/.cache/video-sense/venv`, at the exact versions below. Nothing is installed into your system Python.
+- Model files from this repository's GitHub release (`github.com/causalmachines/video-sense/releases/download/models-v1/`, about 410 MB). Each file is checked against a SHA-256 in `models.json` before use.
+- For a URL: the page, its captions and the media, fetched by `yt-dlp` from the site you named. Cookies are used only if you pass `--cookies` or `--cookies-from-browser`.
+
+**Stays on disk**
+- Frames, indexes and downloaded media are written under `~/.cache/video-sense/`, never next to your video. Downloaded media is deleted after `VIDEO_SENSE_KEEP_MEDIA_DAYS` (7 by default).
+- Settings live in `~/.config/video-sense/.env`. video-sense stores no secrets and sends no credentials anywhere.
+
+## Dependency versions
+Setup installs these exact versions. The range is what each package is known to work in; setup does not install anything outside the pinned version.
+
+| Package | Installed | Compatible range | Needed for |
+| --- | --- | --- | --- |
+| numpy | 2.5.5 (2.2.6 on Python 3.10) | 1.26 to 2.x | always |
+| onnxruntime | 1.23.2 | 1.18 to 1.x | always (CPU) |
+| tokenizers | 0.23.3 | 0.19 to 0.x | always |
+| Pillow | 11.3.0 | 10 to 11 | always |
+| rapidocr-onnxruntime | 1.4.4 | 1.3 to 1.x, Python below 3.13 | developer persona OCR (`--ocr`) |
+| onnxruntime-gpu | 1.23.2, with `[cuda,cudnn]` extras | 1.21 to 1.23 | NVIDIA GPU (`--gpu`), replaces onnxruntime |
+
+Packages that these depend on are not pinned.
 
 ## Notes
 - HDR / 10-bit sources are converted to yuv420p for JPEG output; colours may look flat in v0.1.

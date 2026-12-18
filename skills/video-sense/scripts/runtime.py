@@ -9,7 +9,9 @@ import sys
 from pathlib import Path
 
 VENV = Path.home() / ".cache/video-sense/venv"
-REQS = ["numpy>=1.26,<3", "onnxruntime>=1.18,<2", "tokenizers>=0.19,<1", "Pillow>=10,<12"]
+# Exact versions are installed; the range each one is known to work in is listed in the README.
+REQS = ["numpy==2.2.6; python_version < '3.11'", "numpy==2.5.5; python_version >= '3.11'",
+        "onnxruntime==1.23.2", "tokenizers==0.23.3", "Pillow==11.3.0"]
 
 
 def configure_stdio() -> None:
@@ -93,16 +95,24 @@ def ensure(reexec: bool = True) -> bool:
     return False  # caller uses the stdlib fallback (§5.9)
 
 
-OCR_REQ = "rapidocr-onnxruntime>=1.3,<2"      # optional: text check for the developer persona
+OCR_REQ = "rapidocr-onnxruntime==1.4.4"        # optional: text check for the developer persona (Python < 3.13)
+
+
+GPU_REQ = "onnxruntime-gpu[cuda,cudnn]==1.23.2"         # CUDA 12 build, with the CUDA libraries from pip
 
 
 def req_list(gpu: bool = False, ocr: bool = False) -> list[str]:
-    return ([OCR_REQ] if ocr else []) + [("onnxruntime-gpu" + r[len("onnxruntime"):]) if gpu and r.startswith("onnxruntime") else r for r in REQS]
+    return ([OCR_REQ] if ocr else []) + [GPU_REQ if gpu and r.startswith("onnxruntime") else r for r in REQS]
+
+
+def has_gpu_runtime() -> bool:
+    return any(VENV.glob("[Ll]ib/**/onnxruntime_gpu-*"))
 
 
 def install(gpu: bool = False, ocr: bool = False) -> None:
     uv = shutil.which("uv")
     py = venv_python()
+    gpu = gpu or has_gpu_runtime()              # installing the CPU package on top would break the GPU one
     if uv:
         if not py.exists():                     # recreating would drop packages another persona added
             run([uv, "venv", "--python", "3.11", str(VENV)])
@@ -111,4 +121,12 @@ def install(gpu: bool = False, ocr: bool = False) -> None:
         if not py.exists():
             run([sys.executable, "-m", "venv", str(VENV)])
         run([str(py), "-m", "pip", "install", "-q", *req_list(gpu, ocr)])
+    if gpu:
+        # OCR depends on the CPU package, which shares files with the GPU one: remove it and restore the GPU files
+        pip = [uv, "pip"] if uv else [str(py), "-m", "pip"]
+        where = ["--python", str(py)] if uv else []
+        yes = [] if uv else ["-y"]
+        again = "--reinstall" if uv else "--force-reinstall"
+        run([*pip, "uninstall", *where, *yes, "onnxruntime"])
+        run([*pip, "install", *where, again, "--no-deps", GPU_REQ.replace("[cuda,cudnn]", "")])
     (VENV / ".ready").write_text(platform_fingerprint())

@@ -56,3 +56,38 @@ def test_hook_always_exit_zero(tmp_path):
     assert r.returncode == 0 and len(r.stdout.strip().splitlines()) <= 1
     r = subprocess.run([bash, str(hook)], capture_output=True, text=True, env={"PATH": "/nonexistent", "HOME": str(tmp_path)})
     assert r.returncode == 0
+
+
+def test_gpu_only_for_long_videos_or_ocr(monkeypatch):
+    import config
+    monkeypatch.setenv("VIDEO_SENSE_ACCELERATOR", "cuda")
+    monkeypatch.delenv("VIDEO_SENSE_GPU_MIN_SECONDS", raising=False)
+    try:
+        assert config.choose_accelerator(120, False) == "cpu"
+        assert config.get_config()["accelerator"] == "cpu"
+        assert config.choose_accelerator(120, True) == "cuda"
+        assert config.choose_accelerator(600, False) == "cuda"
+        monkeypatch.setenv("VIDEO_SENSE_GPU_MIN_SECONDS", "0")
+        assert config.choose_accelerator(5, False) == "cuda"
+        monkeypatch.setenv("VIDEO_SENSE_ACCELERATOR", "cpu")
+        assert config.choose_accelerator(600, True) == "cpu"
+    finally:
+        config._chosen = None
+
+
+def test_old_audio_settings_mean_captions_only(monkeypatch):
+    import config
+    for old in ("groq", "openai", "whisperx"):
+        monkeypatch.setenv("VIDEO_SENSE_TRANSCRIPT", old)
+        assert config.get_config()["transcript"] == "auto"
+    monkeypatch.setenv("VIDEO_SENSE_TRANSCRIPT", "bogus")
+    with pytest.raises(config.ConfigError):
+        config.get_config()
+
+
+def test_installed_packages_are_pinned_exactly():
+    import re
+
+    import runtime
+    for req in runtime.req_list(gpu=True, ocr=True) + runtime.req_list():
+        assert re.match(r"^[A-Za-z0-9_.-]+(\[[a-z,]+\])?==[0-9][0-9.]*(;.*)?$", req), req

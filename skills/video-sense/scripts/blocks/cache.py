@@ -5,8 +5,6 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
-import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -133,27 +131,7 @@ def get_transcript(path: Path, info: dict, cfg: dict, mode: str, audio_dir: Path
             return {"status": "ok", "source": "embedded", "segments": segs}
     if not info.get("has_audio"):
         return {**out, "status": "no_audio"}
-    backend = mode if mode in ("whisperx", "groq", "openai") else cfg.get("whisper_backend", "none")
-    if mode == "auto":
-        backend = None if cfg.get("whisper_backend") in ("auto", None) else cfg["whisper_backend"]
-        from config import load_api_key
-        if backend is None:
-            b, k = load_api_key()
-            backend = b if k else None
-    if backend in (None, "none"):
-        return out
-    try:
-        from whisper import transcribe_video
-        audio_dir.mkdir(parents=True, exist_ok=True)
-        segs, used = transcribe_video(str(path), audio_dir / "audio.mp3", backend=backend)
-        segs = _clean(segs)
-        return {"status": "ok" if segs else "no_speech", "source": used, "segments": segs}
-    except SystemExit as e:
-        models._log(f"transcription failed: {e}")
-        return {**out, "status": "failed"}
-    except Exception as e:  # noqa: BLE001
-        models._log(f"transcription failed: {type(e).__name__}")
-        return {**out, "status": "failed"}
+    return out        # no captions: audio is not transcribed (speech-to-text is switched off)
 
 
 def _clean(segs) -> list[dict]:

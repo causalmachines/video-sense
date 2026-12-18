@@ -1,6 +1,10 @@
 # Changelog
 
 ## 0.1.0 (unreleased)
+- Audio is no longer transcribed: the cloud (Groq, OpenAI) and local WhisperX options are removed for now. Transcripts come only from existing captions. `VIDEO_SENSE_TRANSCRIPT` is `auto` or `off`; older values behave as `auto`.
+- Installed packages are pinned to exact versions; the README lists them with their compatible ranges and everything the plugin runs, downloads and stores.
+- The GPU is used only for videos of 5 minutes or more, or when OCR runs (`VIDEO_SENSE_GPU_MIN_SECONDS`, default 300).
+- NVIDIA GPU support: `setup.py --install --gpu` installs the CUDA libraries, and both the models and OCR use the GPU.
 - Developer persona: mouse-pointer movement is not treated as an action, near-identical frames are merged, and reports include captions.
 - Reports say how many image tokens were saved compared with sending the video unfiltered (1 frame per second, full resolution).
 - Router-built pipeline (`pipeline` in the plan: dedup, resize, segment, match) and per-persona installs (`setup.py --install --persona X`).

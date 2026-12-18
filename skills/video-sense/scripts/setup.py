@@ -188,7 +188,7 @@ def main(argv=None) -> int:
     p.add_argument("--gpu", action="store_true")
     p.add_argument("--persona", choices=sorted(personas.PERSONAS), help="install or check what this persona needs (default: generic)")
     p.add_argument("--ocr", action="store_true", help="with --install: add OCR for the developer persona's text check")
-    p.add_argument("--transcript", choices=["auto", "off", "whisperx", "groq", "openai"])
+    p.add_argument("--transcript", choices=["auto", "off"])
     p.add_argument("--model")
     p.add_argument("--models-from", metavar="DIR", help="install models from a local directory instead of downloading")
     p.add_argument("--all", action="store_true")
