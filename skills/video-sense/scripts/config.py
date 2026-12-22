@@ -94,6 +94,24 @@ MODELS = {'siglip-b16', 'mobileclip2-s2'}
 TRANSCRIPTS = {'auto', 'off'}                     # auto = captions only; audio is never transcribed
 OLD_TRANSCRIPTS = {'whisperx', 'groq', 'openai'}  # earlier settings: treated as auto
 ACCELERATORS = {'coreml', 'cuda', 'cpu'}
+BUDGETS = {'small': 3000, 'medium': 6000, 'large': 12000}      # image-token budget by name
+GPU_MODES = {'auto', 'never'}
+# Preferences a user can set (name -> setting): `setup.py --set name=value`, and asked at install by plugin.json's userConfig
+PREFERENCES = {'budget': 'VIDEO_SENSE_BUDGET', 'gpu': 'VIDEO_SENSE_GPU', 'keep_media_days': 'VIDEO_SENSE_KEEP_MEDIA_DAYS'}
+
+
+def check_preference(name: str, value: str) -> tuple[str, str]:
+    """(setting name, value to store), or ConfigError when the value is not allowed."""
+    if name not in PREFERENCES:
+        raise ConfigError(f"Unknown preference {name!r}; choose from {', '.join(sorted(PREFERENCES))}.")
+    value = str(value).strip().lower()
+    if name == 'budget' and value not in BUDGETS:
+        positive_number(value, 'budget')
+    elif name == 'gpu' and value not in GPU_MODES:
+        raise ConfigError('gpu must be auto or never.')
+    elif name == 'keep_media_days':
+        positive_number(value, 'keep_media_days')
+    return PREFERENCES[name], value
 
 
 _chosen: str | None = None
@@ -125,13 +143,19 @@ def get_config() -> dict:
     if model not in MODELS:
         raise ConfigError('VIDEO_SENSE_MODEL must be siglip-b16 or mobileclip2-s2.')
     accel = setting('VIDEO_SENSE_ACCELERATOR', 'cpu')
+    gpu = setting('VIDEO_SENSE_GPU', 'auto').lower()
+    if gpu not in GPU_MODES:
+        raise ConfigError('VIDEO_SENSE_GPU must be auto or never.')
+    if gpu == 'never':
+        accel = 'cpu'
     return {
         'config_file': str(CONFIG_FILE),
         'setup_complete': setting('SETUP_COMPLETE', 'false').lower() == 'true',
         'model': model,
-        'budget': int(positive_number(setting('VIDEO_SENSE_BUDGET', '3000'), 'VIDEO_SENSE_BUDGET')),
+        'budget': BUDGETS.get(setting('VIDEO_SENSE_BUDGET', 'small').lower()) or int(positive_number(setting('VIDEO_SENSE_BUDGET'), 'VIDEO_SENSE_BUDGET')),
         'transcript': transcript,
         'accelerator': _chosen or (accel if accel in ACCELERATORS else 'cpu'),
+        'gpu': gpu,
         'gpu_min_seconds': float(setting('VIDEO_SENSE_GPU_MIN_SECONDS', '300')),
         'keep_media_days': positive_number(setting('VIDEO_SENSE_KEEP_MEDIA_DAYS', '7'), 'VIDEO_SENSE_KEEP_MEDIA_DAYS'),
         'index_ttl_days': positive_number(setting('VIDEO_SENSE_INDEX_TTL_DAYS', '30'), 'VIDEO_SENSE_INDEX_TTL_DAYS'),

@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.1.0 (unreleased)
+- Preferences (token budget, GPU use, how long to keep downloaded videos, OCR): asked at install through `userConfig`, saved to the settings file, changed with `/video-sense:settings` or `setup.py --set`.
 - Audio is no longer transcribed: the cloud (Groq, OpenAI) and local WhisperX options are removed for now. Transcripts come only from existing captions. `VIDEO_SENSE_TRANSCRIPT` is `auto` or `off`; older values behave as `auto`.
 - Installed packages are pinned to exact versions; the README lists them with their compatible ranges and everything the plugin runs, downloads and stores.
 - The GPU is used only for videos of 5 minutes or more, or when OCR runs (`VIDEO_SENSE_GPU_MIN_SECONDS`, default 300).

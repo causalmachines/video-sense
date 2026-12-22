@@ -12,6 +12,11 @@ A Claude Code skill + Python script. Local files first (screen recordings, phone
 ```
 First use runs `setup.py --install`: a private Python environment with pinned packages (see [Dependency versions](#dependency-versions)), then the question-aware models (about 410 MB). Without models, video-sense fails open to scene-change frames. On an NVIDIA GPU, add `--gpu` (CUDA 12); it is used for videos of 5 minutes or more, or when OCR runs. Offline: `setup.py --install --models-from DIR` (DIR from `tools/export_models.py`).
 
+## Settings
+Claude Code asks four questions when you install: token budget (small 3,000, medium 6,000, large 12,000), use of the NVIDIA GPU (auto or never), how many days to keep downloaded videos, and whether to install text recognition (OCR). The answers are saved once into `~/.config/video-sense/.env`; they never overwrite a value you changed later.
+
+To change them afterwards run `/video-sense:settings`, or from a terminal `setup.py --set budget=large gpu=never keep_media_days=3`. Changing a value with `/plugin configure` afterwards does not replace a value already saved. Claude still chooses the pipeline for each video; these settings only set the limits it works within.
+
 ## How it works
 1. Index once (cached): thumbnails sampled at 1 fps → redundancy filter (a frame is dropped if every 16 px patch mean is close to the last kept frame) → fast embeddings → events → semantic embeddings of representatives.
 2. Claude writes a plan (intent + visual probes); the fallback router covers a missing/invalid plan.

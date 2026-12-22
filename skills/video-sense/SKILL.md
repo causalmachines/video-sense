@@ -14,6 +14,7 @@ Run the bundled script; it selects question-relevant frames within a token budge
 ## Setup (first use in a session)
 Use `python3`; if it is missing or opens a store page (Windows), use `python`. Choose the persona first (see below): setup installs only what that persona needs.
 
+0. Install-time preferences (the user's answers when the plugin was installed): budget=${user_config.budget}, gpu=${user_config.gpu}, keep_media_days=${user_config.keep_media_days}, ocr=${user_config.ocr}. If these read as real values (not `${...}`), run once: `python3 "${SKILL_DIR}/scripts/setup.py" --seed-preferences budget=<budget> gpu=<gpu> keep_media_days=<keep_media_days>`. It saves only values the user has not set before, so it never overwrites a later change. If ocr is `true`, add `--ocr` to the install in step 3.
 1. `python3 "${SKILL_DIR}/scripts/setup.py" --json --persona <persona>`
 2. If `can_proceed` is false: tell the user which binaries are missing and the install command from the output. Never use sudo.
 3. If `runtime_ready` is false, `models_missing` is non-empty or `ocr_missing` is true: ask ONE question with AskUserQuestion, naming what will be downloaded (models: ~{download_mb} MB; OCR: the RapidOCR and OpenCV packages). On yes: `python3 "${SKILL_DIR}/scripts/setup.py" --install --persona <persona>`. On not now: continue with reduced quality.
@@ -58,7 +59,7 @@ Add `"persona"` to the plan (or pass `--persona`). Infer it from the question an
 Use intent `steps` or `summary` for repro steps and notes, for example {"persona":"developer","intent":"steps"}. Keep the same persona on reruns and `--zoom`. Follow the report's "How to answer" section.
 
 ## Build the pipeline
-You are the router. From the persona AND the question, choose which blocks run and add them as `"pipeline"` in the plan. Leave a key out to take its default. Decide in this order:
+You are the router. From the persona AND the question, choose which blocks run and add them as `"pipeline"` in the plan. Leave a key out to take its default. If `learned/pipelines.md` (next to this file) exists, first find the row for this kind of video and start from its persona and pipeline; change a block only when the question calls for it. Then decide in this order:
 
 1. **Do you need to find something specific?** Set `match` true (SigLIP) and write probes. For overviews, step lists, notes and time windows set it false.
 2. **How small a change matters?** Set `dedup` (redundancy removal):

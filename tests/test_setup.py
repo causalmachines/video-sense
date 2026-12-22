@@ -22,7 +22,7 @@ def test_json_status_shape(tmp_path):
     d = json.loads(r.stdout)
     assert set(d) == {"can_proceed", "first_run", "missing_binaries", "runtime_ready", "models_missing", "download_mb",
                       "accelerator", "transcript", "config_file", "version",
-                      "persona", "ocr_missing"}
+                      "persona", "ocr_missing", "preferences"}
     assert d["first_run"] is True and d["runtime_ready"] is False and "fast" in d["models_missing"]
     assert d["download_mb"] > 0 and d["version"] == "0.1.0"
 
@@ -91,3 +91,34 @@ def test_installed_packages_are_pinned_exactly():
     import runtime
     for req in runtime.req_list(gpu=True, ocr=True) + runtime.req_list():
         assert re.match(r"^[A-Za-z0-9_.-]+(\[[a-z,]+\])?==[0-9][0-9.]*(;.*)?$", req), req
+
+
+def test_preferences_are_validated_seeded_and_changed(tmp_path):
+    def prefs(*args):
+        r = run_setup(*args, home=tmp_path)
+        return r.returncode, json.loads(r.stdout)
+    rc, d = prefs("--seed-preferences", "budget=medium", "gpu=never", "keep_media_days=")
+    assert rc == 0 and d["saved"] == {"VIDEO_SENSE_BUDGET": "medium", "VIDEO_SENSE_GPU": "never"}      # the empty answer is skipped
+    rc, d = prefs("--seed-preferences", "budget=large")
+    assert d["kept"] == ["budget"] and d["saved"] == {}                                                 # seeding never overwrites
+    rc, d = prefs("--set", "budget=large", "keep_media_days=3")
+    assert d["saved"] == {"VIDEO_SENSE_BUDGET": "large", "VIDEO_SENSE_KEEP_MEDIA_DAYS": "3"}
+    rc, d = prefs("--set", "gpu=sometimes")
+    assert rc == 1 and d["rejected"] and not d["saved"]
+    assert prefs("--set", "color=red")[0] == 1
+    status = json.loads(run_setup("--json", home=tmp_path).stdout)
+    assert status["preferences"] == {"budget": "large", "gpu": "never", "keep_media_days": "3"}
+
+
+def test_named_budgets_and_gpu_never(monkeypatch):
+    import config
+    monkeypatch.delenv("VIDEO_SENSE_BUDGET", raising=False)
+    for name, tokens in (("small", 3000), ("medium", 6000), ("large", 12000), ("4500", 4500)):
+        monkeypatch.setenv("VIDEO_SENSE_BUDGET", name)
+        assert config.get_config()["budget"] == tokens
+    monkeypatch.setenv("VIDEO_SENSE_ACCELERATOR", "cuda")
+    monkeypatch.setenv("VIDEO_SENSE_GPU", "never")
+    assert config.get_config()["accelerator"] == "cpu"
+    monkeypatch.setenv("VIDEO_SENSE_GPU", "always")
+    with pytest.raises(config.ConfigError):
+        config.get_config()

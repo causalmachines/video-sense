@@ -16,5 +16,42 @@
     "egocentric",
     "screen-recording",
     "multimodal"
-  ]
+  ],
+  "userConfig": {
+    "budget": {
+      "type": "string",
+      "title": "Token budget per video",
+      "description": "Image tokens video-sense may spend on one video: small is 3,000, medium 6,000, large 12,000.",
+      "options": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "default": "small"
+    },
+    "gpu": {
+      "type": "string",
+      "title": "Use the NVIDIA GPU",
+      "description": "auto uses it for videos of 5 minutes or more and for reading on-screen text; never always uses the CPU.",
+      "options": [
+        "auto",
+        "never"
+      ],
+      "default": "auto"
+    },
+    "keep_media_days": {
+      "type": "number",
+      "title": "Keep downloaded videos for (days)",
+      "description": "Videos fetched from a link are deleted from the cache after this many days.",
+      "default": 7,
+      "min": 1,
+      "max": 90
+    },
+    "ocr": {
+      "type": "boolean",
+      "title": "Install text recognition (OCR)",
+      "description": "Lets screen-recording questions check that resized frames keep their text. Adds the RapidOCR and OpenCV packages.",
+      "default": false
+    }
+  }
 }

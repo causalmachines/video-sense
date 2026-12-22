@@ -15,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import runtime  # noqa: E402
 from blocks import personas  # noqa: E402
-from config import CONFIG_DIR, CONFIG_FILE, CACHE_ROOT, get_config, read_env_file, write_settings  # noqa: E402
+from config import (CONFIG_DIR, CONFIG_FILE, CACHE_ROOT, PREFERENCES, ConfigError, check_preference, get_config,  # noqa: E402
+                    read_env_file, write_settings)
 
 HERE = Path(__file__).resolve().parent
 VERSION = "0.1.0"
@@ -89,7 +90,30 @@ def status(persona: str | None = None) -> dict:
             "missing_binaries": missing_binaries(), "runtime_ready": _runtime_ready(), "models_missing": miss,
             "download_mb": mb, "persona": p.name, "ocr_missing": p.ocr and not _ocr_installed(),
             "accelerator": env.get("VIDEO_SENSE_ACCELERATOR") or detect_accelerator(),
-            "transcript": env.get("VIDEO_SENSE_TRANSCRIPT", "auto"), "config_file": str(CONFIG_FILE), "version": VERSION}
+            "transcript": env.get("VIDEO_SENSE_TRANSCRIPT", "auto"), "config_file": str(CONFIG_FILE), "version": VERSION,
+            "preferences": {k: env.get(v, "") for k, v in PREFERENCES.items()}}
+
+
+def set_preferences(pairs: list[str], seed_only: bool) -> dict:
+    """Store name=value preferences. seed_only keeps any value the user already set (used for the install-time answers)."""
+    have = read_env_file(CONFIG_FILE) if CONFIG_FILE.exists() else {}
+    updates, skipped, bad = {}, [], []
+    for pair in pairs:
+        name, _, value = pair.partition("=")
+        if not value.strip():
+            continue                                   # an unanswered install question
+        try:
+            key, stored = check_preference(name.strip(), value)
+        except ConfigError as e:
+            bad.append(str(e))
+            continue
+        if seed_only and have.get(key):
+            skipped.append(name.strip())
+        else:
+            updates[key] = stored
+    if updates:
+        write_settings(updates)
+    return {"saved": {k: v for k, v in updates.items()}, "kept": skipped, "rejected": bad}
 
 
 def check() -> int:
@@ -185,6 +209,8 @@ def main(argv=None) -> int:
     g.add_argument("--accept-license", metavar="NAME")
     g.add_argument("--status", action="store_true")
     g.add_argument("--clean", action="store_true")
+    g.add_argument("--set", nargs="+", metavar="NAME=VALUE", help="save preferences: " + ", ".join(sorted(PREFERENCES)))
+    g.add_argument("--seed-preferences", nargs="+", metavar="NAME=VALUE", help="save preferences the user has not set yet")
     p.add_argument("--gpu", action="store_true")
     p.add_argument("--persona", choices=sorted(personas.PERSONAS), help="install or check what this persona needs (default: generic)")
     p.add_argument("--ocr", action="store_true", help="with --install: add OCR for the developer persona's text check")
@@ -210,6 +236,10 @@ def main(argv=None) -> int:
     if a.clean:
         clean(a.all)
         return 0
+    if a.set or a.seed_preferences:
+        result = set_preferences(a.set or a.seed_preferences, seed_only=bool(a.seed_preferences))
+        print(json.dumps(result))
+        return 1 if result["rejected"] and not result["saved"] else 0
     print(json.dumps(status(a.persona)))
     return 0
 
