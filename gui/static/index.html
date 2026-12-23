@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>video-sense playground</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --ring: rgba(11,11,11,.10); --good: #006c10; --bad: #dc3c3d; --warn: #8a5a00;
+  --s1: #257de0; --s1-light: #84b9f3; --s2: #f47230; --s3: #00b894; --accent: #257de0; --wash: #f2f6fc;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
+    --ring: rgba(255,255,255,.10); --good: #53c556; --bad: #eb6263; --warn: #fbb315;
+    --s1: #338ced; --s1-light: #1757ac; --s2: #e76624; --s3: #00a888; --accent: #338ced; --wash: #1d242d;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { padding: 14px 24px; border-bottom: 1px solid var(--ring); background: var(--surface); display: flex; gap: 16px; align-items: baseline; }
+header h1 { font-size: 17px; margin: 0; font-weight: 650; }
+header span { color: var(--ink2); font-size: 13px; }
+main { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 20px; padding: 20px 24px; max-width: 1500px; margin: 0 auto; align-items: start; }
+@media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+aside { position: sticky; top: 16px; display: grid; gap: 14px; max-height: calc(100vh - 32px); overflow-y: auto; }
+details { border-top: 1px solid var(--grid); padding: 6px 0; }
+summary { cursor: pointer; font-size: 13px; }
+.thr { display: grid; grid-template-columns: 1fr 92px; gap: 8px; align-items: center; margin-top: 8px; }
+.thr label { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.thr label small { display: block; color: var(--ink2); }
+.thr input.changed { border-color: var(--accent); background: var(--wash); }
+.link { font: inherit; font-size: 12px; background: none; border: 0; padding: 0; margin-top: 8px; color: var(--accent); cursor: pointer; }
+.panel { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 14px; }
+.panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink2); margin: 0 0 10px; font-weight: 600; }
+.drop { border: 1.5px dashed var(--axis); border-radius: 8px; padding: 18px 12px; text-align: center; color: var(--ink2); cursor: pointer; }
+.drop.over, .drop:hover { border-color: var(--accent); background: var(--wash); }
+.drop b { color: var(--ink); }
+video { width: 100%; border-radius: 6px; margin-top: 10px; background: #000; max-height: 190px; }
+label { display: block; font-size: 12px; color: var(--ink2); margin: 10px 0 4px; }
+textarea, select, input[type=password], input[type=number] { width: 100%; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 7px 9px; }
+textarea { resize: vertical; min-height: 64px; }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--ink); margin: 10px 0 0; }
+.check input { margin-top: 3px; }
+.hint { font-size: 12px; color: var(--ink2); margin-top: 4px; }
+.warnbox { background: var(--wash); border: 1px solid var(--ring); border-radius: 6px; padding: 8px 10px; font-size: 12px; color: var(--ink2); margin-top: 8px; }
+button.run { width: 100%; margin-top: 14px; padding: 10px; font: inherit; font-weight: 600; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; }
+button.run:disabled { opacity: .45; cursor: not-allowed; }
+.progress { height: 4px; background: var(--grid); border-radius: 2px; margin-top: 8px; overflow: hidden; display: none; }
+.progress i { display: block; height: 100%; width: 0; background: var(--accent); }
+
+.timeline { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+section, .card { min-width: 0; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; }
+.card > header { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: 0; background: none; }
+.card > header h3 { margin: 0; font-size: 14px; font-weight: 600; flex: 1; }
+.card .body { padding: 0 14px 14px; display: none; }
+.card.has .body { display: block; }
+.card.pending { opacity: .55; }
+.badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--axis); color: var(--ink2); white-space: nowrap; }
+.badge.done { color: var(--good); border-color: var(--good); }
+.badge.error { color: var(--bad); border-color: var(--bad); }
+.badge.running { color: var(--accent); border-color: var(--accent); }
+.badge.match { color: var(--good); border-color: var(--good); }
+.spin { display: inline-block; width: 9px; height: 9px; border: 2px solid var(--accent); border-top-color: transparent; border-radius: 50%; animation: sp .8s linear infinite; margin-right: 5px; vertical-align: -1px; }
+@keyframes sp { to { transform: rotate(360deg); } }
+.dur { color: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.note { font-size: 12px; color: var(--ink2); margin: 8px 0 0; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 16px; font-size: 13px; }
+.kv dt { color: var(--ink2); } .kv dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+pre { margin: 8px 0 0; padding: 10px; background: var(--page); border: 1px solid var(--ring); border-radius: 6px; font: 12px/1.45 ui-monospace, Consolas, monospace; overflow: auto; max-height: 240px; white-space: pre-wrap; word-break: break-word; }
+.skillrow { border: 1px solid var(--ring); border-radius: 8px; padding: 9px 11px; margin-top: 8px; }
+.skillrow.m { border-color: var(--good); background: var(--wash); }
+.skillrow .top { display: flex; gap: 8px; align-items: center; }
+.skillrow small { color: var(--ink2); display: block; margin-top: 3px; }
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px 0; margin-bottom: 12px; }
+.node { border: 1px solid var(--accent); background: var(--wash); border-radius: 8px; padding: 5px 9px; font-size: 12px; font-weight: 600; text-align: center; }
+.node small { display: block; font-weight: 400; color: var(--ink2); }
+.node.off { border: 1px dashed var(--axis); background: none; color: var(--ink2); }
+.arrow { align-self: center; padding: 0 5px; color: var(--ink2); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip { font-size: 12px; padding: 2px 8px; background: var(--page); border: 1px solid var(--ring); border-radius: 10px; font-variant-numeric: tabular-nums; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-top: 10px; }
+.fr { border: 1px solid var(--ring); border-radius: 8px; overflow: hidden; background: var(--page); cursor: zoom-in; }
+.fr img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; background: #111; }
+.fr div { padding: 6px 8px; font-size: 12px; }
+.fr b { font-variant-numeric: tabular-nums; }
+.fr span { color: var(--ink2); display: block; }
+.strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-top: 10px; }
+.strip figure { margin: 0; flex: none; width: 112px; cursor: zoom-in; }
+.strip img { width: 112px; aspect-ratio: 16/9; object-fit: cover; border-radius: 4px; display: block; background: #111; }
+.strip figcaption { font-size: 11px; color: var(--ink2); text-align: center; font-variant-numeric: tabular-nums; }
+.track { position: relative; height: 22px; margin-top: 8px; }
+.track::before { content: ""; position: absolute; left: 0; right: 0; top: 10px; height: 2px; background: var(--grid); }
+.track i { position: absolute; top: 2px; width: 3px; height: 18px; border-radius: 2px; transform: translateX(-1px); }
+.track .lbl { position: absolute; left: 0; top: -16px; font-size: 11px; color: var(--ink2); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 1100px) { .two { grid-template-columns: 1fr; } }
+.col { border: 1px solid var(--ring); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+.col h4 { margin: 0 0 6px; font-size: 13px; display: flex; align-items: center; gap: 7px; }
+.sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.resp { white-space: pre-wrap; font-size: 13px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--grid); }
+.meta { font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.tile { border: 1px solid var(--ring); border-radius: 8px; padding: 10px 12px; }
+.tile .v { font-size: 26px; font-weight: 650; line-height: 1.15; }
+.tile .l { font-size: 12px; color: var(--ink2); }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--ink2); margin: 4px 0 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chart { margin-top: 14px; }
+.chart h4 { margin: 0 0 6px; font-size: 13px; }
+.brow { display: grid; grid-template-columns: 150px 1fr; gap: 10px; align-items: center; padding: 3px 0; }
+.brow .nm { font-size: 12px; color: var(--ink2); text-align: right; }
+.bar { height: 16px; }
+.trk { position: relative; height: 100%; width: calc(100% - 96px); }
+.trk i { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; }
+.trk em { position: absolute; top: 0; font-style: normal; font-size: 12px; line-height: 16px; padding-left: 6px; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+.axisline { border-left: 1px solid var(--axis); }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; margin-top: 8px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; }
+th { color: var(--ink2); font-weight: 600; }
+td.r, th.r { text-align: right; }
+.err { color: var(--bad); font-size: 13px; margin-top: 8px; }
+#banner { display: none; background: var(--surface); border: 1px solid var(--bad); color: var(--bad); border-radius: 8px; padding: 10px 14px; }
+#lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; align-items: center; justify-content: center; z-index: 9; cursor: zoom-out; flex-direction: column; gap: 8px; }
+#lightbox img { max-width: 94vw; max-height: 86vh; border-radius: 6px; }
+#lightbox p { color: #ddd; margin: 0; font-size: 13px; }
+</style>
+</head>
+<body>
+<header><h1>video-sense playground</h1><span>Upload a video, watch each step, compare with and without video-sense.</span></header>
+<main>
+<aside>
+  <div class="panel">
+    <h2>1 · Video</h2>
+    <div class="drop" id="drop"><b>Drop a video here</b><br>or click to choose<br><span class="hint">mp4, mov, mkv, webm, avi, m4v</span></div>
+    <input type="file" id="file" accept="video/*,.mkv" hidden>
+    <div class="progress" id="prog"><i></i></div>
+    <video id="preview" controls hidden></video>
+    <div class="hint" id="upinfo"></div>
+  </div>
+  <div class="panel">
+    <h2>2 · Question</h2>
+    <label for="q">What do you want to know about the video?</label>
+    <textarea id="q">Summarize this video.</textarea>
+    <label for="persona">Persona</label>
+    <select id="persona">
+      <option value="">Auto (router decides, else generic)</option>
+      <option value="generic">generic: anything</option>
+      <option value="developer">developer: software screen recording</option>
+      <option value="student">student: lecture, talk, meeting</option>
+      <option value="egocentric">egocentric: handheld or head-mounted</option>
+      <option value="surveillance">surveillance: fixed camera</option>
+    </select>
+    <label for="budget">Image-token budget</label>
+    <select id="budget"><option value="small">small (3,000)</option><option value="medium">medium (6,000)</option><option value="large">large (12,000)</option><option value="persona">persona default</option><option value="custom">custom…</option></select>
+    <input type="number" id="budgetn" min="200" max="20000" step="100" value="4500" hidden style="margin-top:6px">
+    <label for="router">Router</label>
+    <select id="router"><option value="fallback">Local fallback router (no API)</option><option value="claude">Claude router (needs API)</option></select>
+  </div>
+  <div class="panel">
+    <h2>Thresholds</h2>
+    <div class="hint">Changed values are highlighted and apply to the next run. The "without" comparison is not affected.</div>
+    <div id="thresholds"></div>
+    <button type="button" class="link" id="reset">Reset to defaults</button>
+  </div>
+  <div class="panel">
+    <h2>3 · Claude (optional)</h2>
+    <label for="amodel">Model for answers and token counts</label>
+    <select id="amodel"></select>
+    <label for="rmodel">Model for the Claude router</label>
+    <select id="rmodel"></select>
+    <label class="check"><input type="checkbox" id="ctx"> <span>Count input tokens with <code>count_tokens</code> before sending (free, needs an API key)</span></label>
+    <div class="warnbox" id="ctxwarn" hidden>When ticked, your question, both sets of frames and, for videos up to 15 minutes, one frame per second (native) are sent to api.anthropic.com for counting. No model is called.</div>
+    <label class="check"><input type="checkbox" id="send"> <span>Send to Claude API to get real answers, measured input tokens and latency</span></label>
+    <div class="warnbox" id="sendwarn" hidden>When ticked, your question, the video's metadata and the selected frames (plus the baseline frames for the "without" run) are sent to api.anthropic.com. Leave it off to keep everything on this machine.</div>
+    <div id="keybox" hidden>
+      <label for="key">API key <span id="keystate"></span></label>
+      <input type="password" id="key" placeholder="blank = use ANTHROPIC_API_KEY" autocomplete="off">
+      <div class="hint">A key typed here stays in this server's memory for the run and is never written to disk.</div>
+    </div>
+  </div>
+  <button class="run" id="run" disabled>Run video-sense</button>
+</aside>
+
+<section>
+  <div id="banner"></div>
+  <div class="timeline" id="timeline"></div>
+</section>
+</main>
+<div id="lightbox"><img alt=""><p></p></div>
+
+<script>
+const STEPS = [
+  ['upload', '1 · Video received'], ['skill', '2 · Skill matching'], ['setup', '3 · Setup check'],
+  ['router', '4 · Router: plan and pipeline'], ['pipeline', '5 · Pipeline run'], ['keyframes', '6 · Key frames chosen'],
+  ['without', '7 · Without video-sense'], ['count', '8 · Input tokens (count_tokens)'], ['llm', '9 · Query and response'], ['summary', '10 · Tokens and latency, compared']
+];
+const S = {}; let RUN = null, UP = null, T0 = 0, cfg = {};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtS = s => s == null ? 'n/a' : (+s).toFixed(2) + ' s';
+const fmtN = n => n == null ? 'n/a' : Math.round(n).toLocaleString();
+const mmss = t => { t = Math.round(t); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
+const kv = o => '<dl class="kv">' + Object.entries(o).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('') + '</dl>';
+const json = o => '<pre>' + esc(JSON.stringify(o, null, 1)) + '</pre>';
+const frameUrl = (set, i) => `/api/frame?run=${RUN}&set=${set}&i=${i}`;
+
+// ---------- layout
+function buildCards() {
+  $('timeline').innerHTML = STEPS.map(([id, title]) =>
+    `<div class="card pending" id="c-${id}"><header><h3>${title}</h3><span class="dur"></span><span class="badge">waiting</span></header><div class="body"></div></div>`).join('');
+}
+buildCards();
+
+fetch('/api/config').then(r => r.json()).then(c => {
+  cfg = c;
+  for (const [id, chosen] of [['amodel', c.answer_model], ['rmodel', c.router_model]])
+    $(id).innerHTML = Object.entries(c.models).map(([m, label]) => `<option value="${esc(m)}" ${m === chosen ? 'selected' : ''}>${esc(label)}</option>`).join('');
+  $('keystate').textContent = c.api_key_in_env ? '(ANTHROPIC_API_KEY found in environment)' : '(none in environment)';
+  $('thresholds').innerHTML = c.tunables.map(g => `<details><summary>${esc(g.step)}</summary>` + g.fields.map(f =>
+    `<div class="thr"><label for="p-${f.name}">${f.name}<small>${esc(f.help)}</small></label>
+     <input type="number" step="any" id="p-${f.name}" data-p="${f.name}" data-d="${f.default}" value="${f.default}" min="${f.min}" max="${f.max}"></div>`).join('') + '</details>').join('');
+  if (!c.ffmpeg) showBanner('ffmpeg / ffprobe not found on PATH. Install them first.');
+});
+const thresholdInputs = () => [...document.querySelectorAll('#thresholds input')];
+const changed = () => thresholdInputs().filter(i => i.value !== '' && +i.value !== +i.dataset.d);
+$('thresholds').addEventListener('input', e => e.target.classList.toggle('changed', changed().includes(e.target)));
+$('reset').onclick = () => thresholdInputs().forEach(i => { i.value = i.dataset.d; i.classList.remove('changed'); });
+$('budget').onchange = () => { $('budgetn').hidden = $('budget').value !== 'custom'; };
+function showBanner(m) { $('banner').style.display = 'block'; $('banner').textContent = m; }
+
+// ---------- upload
+const drop = $('drop'), file = $('file');
+drop.onclick = () => file.click();
+['dragover', 'dragenter'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', ev => { if (ev.dataTransfer.files[0]) pick(ev.dataTransfer.files[0]); });
+file.onchange = () => file.files[0] && pick(file.files[0]);
+const showKey = () => { $('keybox').hidden = !($('send').checked || $('ctx').checked); };
+$('ctx').onchange = () => { $('ctxwarn').hidden = !$('ctx').checked; showKey(); };
+$('send').onchange = () => { $('sendwarn').hidden = !$('send').checked; showKey(); };
+
+function pick(f) {
+  UP = null; $('run').disabled = true;
+  const v = $('preview'); v.src = URL.createObjectURL(f); v.hidden = false;
+  const xhr = new XMLHttpRequest(); xhr.open('POST', '/api/upload');
+  xhr.setRequestHeader('X-Filename', encodeURIComponent(f.name));
+  $('prog').style.display = 'block';
+  xhr.upload.onprogress = e => { if (e.lengthComputable) $('prog').firstElementChild.style.width = (100 * e.loaded / e.total) + '%'; };
+  xhr.onload = () => {
+    $('prog').style.display = 'none';
+    const r = JSON.parse(xhr.responseText || '{}');
+    if (xhr.status !== 200) { $('upinfo').textContent = r.error || 'upload failed'; return; }
+    UP = r; $('upinfo').textContent = `${r.name} · ${r.size_mb} MB uploaded to this machine`; $('run').disabled = false;
+  };
+  xhr.onerror = () => { $('upinfo').textContent = 'upload failed'; };
+  $('upinfo').textContent = 'uploading…';
+  xhr.send(f);
+}
+
+// ---------- run
+$('run').onclick = async () => {
+  if (!UP) return;
+  for (const k in S) delete S[k];
+  buildCards(); $('banner').style.display = 'none'; $('run').disabled = true; T0 = performance.now();
+  const body = { upload: UP.id, question: $('q').value, budget: $('budget').value, budget_tokens: +$('budgetn').value,
+                 params: Object.fromEntries(changed().map(i => [i.dataset.p, +i.value])), router: $('router').value, answer_model: $('amodel').value, persona: $('persona').value, router_model: $('rmodel').value,
+                 send_to_claude: $('send').checked, count_tokens: $('ctx').checked, api_key: $('key').value || null };
+  const r = await fetch('/api/run', { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
+  if (r.error) { showBanner(r.error); $('run').disabled = false; return; }
+  RUN = r.run;
+  const es = new EventSource('/api/events?run=' + RUN);
+  es.onmessage = m => onEvent(JSON.parse(m.data), es);
+  es.onerror = () => { es.close(); $('run').disabled = false; };
+};
+
+function onEvent(ev, es) {
+  if (ev.step === 'end') { es.close(); $('run').disabled = false; return; }
+  if (ev.step === 'error') { showBanner(ev.message); markFailed(); return; }
+  const st = S[ev.step] ||= { status: 'pending', data: {}, logs: [], t0: ev.ts };
+  if (ev.status === 'log') { st.logs.push(ev.line); }
+  else if (ev.status === 'effective') { st.data.effective = ev; }
+  else {
+    if (ev.status === 'running') st.t0 = ev.ts;
+    st.status = ev.status; Object.assign(st.data, ev);
+    if (ev.status !== 'running') st.dt = ev.ts - st.t0;
+  }
+  const touched = new Set([ev.step]);
+  if (ev.step === 'without') touched.add('keyframes');
+  if ((ev.step === 'pipeline' || ev.step === 'keyframes') && S.router) touched.add('router');
+  if (ev.step === 'router' || ev.step === 'upload') touched.add('summary');
+  touched.forEach(renderCard);
+  if (ev.step === 'summary') renderCard('summary');
+}
+function markFailed() {
+  for (const [id] of STEPS) if (S[id] && S[id].status === 'running') { S[id].status = 'error'; renderCard(id); }
+}
+
+// ---------- rendering
+const R = {};
+function renderCard(id) {
+  const st = S[id]; const el = $('c-' + id); if (!st || !el) return;
+  el.classList.remove('pending');
+  const label = { running: '<span class="spin"></span>running', done: '✓ done', skipped: '– skipped', error: '✕ error' }[st.status] || st.status;
+  el.querySelector('.badge').className = 'badge ' + st.status;
+  el.querySelector('.badge').innerHTML = label;
+  const d = st.dt ?? (st.status === 'running' ? null : null);
+  el.querySelector('.dur').textContent = d != null && d >= 0.005 ? fmtS(d) : '';
+  const html = R[id](st.data, st);
+  el.querySelector('.body').innerHTML = html;
+  el.classList.toggle('has', !!html);
+}
+
+R.upload = d => kv({
+  File: esc(d.name), Size: (d.size_mb ?? '?') + ' MB', Duration: d.duration != null ? mmss(d.duration) + ` (${d.duration.toFixed(1)} s)` : '',
+  Resolution: d.width ? `${d.width}×${d.height} @ ${d.fps} fps · ${esc(d.codec)}` : '', Audio: d.has_audio ? 'yes (not transcribed)' : 'no',
+  'Embedded subtitles': d.has_subs ? 'yes' : 'no', Question: '“' + esc(d.question) + '”',
+  Persona: esc(d.persona), 'Changed thresholds': esc(Object.entries(d.params || {}).map(([k, v]) => `${k}=${v}`).join(', ') || 'none (defaults)'),
+  'Send to Claude API': d.send_to_claude ? 'yes' + (d.api_key_found ? ' (key available)' : ' (no key found)') : 'no, everything stays local'
+});
+
+R.skill = d => {
+  if (!d.skills) return '';
+  return `<p class="note" style="margin-top:0">Simulated view: Claude Code picks a skill inside the model from the descriptions. These are the signals it would weigh.</p>` +
+    d.skills.map(s => `<div class="skillrow ${s.matched ? 'm' : ''}"><div class="top"><b>/${esc(s.name)}</b>
+      <span class="badge ${s.matched ? 'match' : ''}">${s.matched ? '✓ matched' : s.disabled ? 'excluded' : 'not matched'}</span>
+      <span class="dur">score ${s.score}</span></div>
+      <small>${esc(s.description)}</small>
+      ${s.signals.map(x => `<small>• ${esc(x)}</small>`).join('')}
+      <small><b>${esc(s.reason)}</b>${s.allowed_tools ? ' · allowed tools: ' + esc(s.allowed_tools) : ''}</small></div>`).join('');
+};
+
+R.setup = d => {
+  const s = d.setup || {};
+  if (s.error) return `<div class="err">${esc(s.error)}</div>`;
+  return kv({
+    'Can proceed': s.can_proceed ? '✓ yes' : '✕ no', 'Missing binaries': esc((s.missing_binaries || []).join(', ') || 'none'),
+    'Runtime ready': s.runtime_ready ? '✓ yes' : '✕ no', 'Models missing': esc((s.models_missing || []).join(', ') || 'none'),
+    Accelerator: esc(s.accelerator), Transcript: esc(s.transcript), Version: esc(s.version)
+  }) + `<p class="note">This is the check Claude runs first (<code>setup.py --json</code>). If something is missing, video-sense asks before downloading and otherwise fails open to scene-change frames.</p>`;
+};
+
+// The blocks this run went through, in order; dashed ones were skipped.
+function flow(e) {
+  const flags = Object.fromEntries((e.pipeline || '').split(' · ').map(x => x.split('=')));
+  const run = S.pipeline?.data || {}, kf = S.keyframes?.data.frames;
+  const secs = name => { const s = (run.stages || []).find(x => x.stage === name); return s ? ` · ${s.seconds.toFixed(1)} s` : ''; };
+  const events = flags.segment !== 'fixed windows', match = flags.match !== 'off';
+  // same rule as blocks/pipeline.py: asked for by the plan, or by default for the developer persona
+  const wantOcr = flags.resize === 'text_safe' || (flags.resize === 'auto' && e.persona === 'developer');
+  const noOcr = wantOcr && (S.keyframes?.data.notes || []).some(n => n.includes('OCR not installed'));
+  const nodes = [
+    ['Sample frames', 'from the video' + secs('candidates')],
+    ['Remove redundant', flags.dedup && flags.dedup !== 'default' ? `dedup: ${flags.dedup}` : 'near-duplicates'],
+    ['Embed frames', events ? 'MobileNet' + secs('fast embed') : 'skipped', !events],
+    ['Split into events', events ? 'scene changes' + secs('segment') : 'fixed windows'],
+    ['Embed keyframes', match ? 'SigLIP' + secs('semantic embed') : 'skipped', !match],
+    ['Match question', match ? 'score events' : 'skipped', !match],
+    ['Pick frames', `intent: ${e.plan?.intent || '?'}`],
+    ['OCR text check', noOcr ? 'not installed' : wantOcr ? 'size each frame' : 'skipped', !wantOcr || noOcr],
+    ['Fit budget', `${fmtN(e.plan?.budget_tokens)} tokens`],
+    ['Frames to Claude', kf ? `${kf.length} frames` : '…'],
+  ];
+  return '<div class="flow">' + nodes.map(([name, sub, off]) =>
+    `<div class="node${off ? ' off' : ''}">${esc(name)}<small>${esc(sub)}</small></div>`).join('<span class="arrow">→</span>') + '</div>';
+}
+
+R.router = d => {
+  if (d.mode === undefined && !d.effective) return d.requested ? `<p class="note" style="margin-top:0"><span class="spin"></span>Choosing a plan (${esc(d.requested === 'claude' ? 'Claude router' : 'local fallback')})…</p>` : '';
+  let h = (d.effective ? flow(d.effective) : '') + kv({
+    Mode: d.mode === 'claude' ? `Claude router (${esc(d.model)})` : 'Local fallback router',
+    'Router latency': d.mode === 'claude' ? fmtS(d.latency_s) : '0 s (no model call)',
+    ...(d.mode === 'claude' ? { 'Router tokens': `${fmtN(d.input_tokens)} in · ${fmtN(d.output_tokens)} out` } : {})
+  });
+  if (d.note) h += `<p class="note">${esc(d.note)}</p>`;
+  if (d.plan) h += '<p class="note">Plan written by the router:</p>' + json(d.plan);
+  const e = d.effective;
+  if (e) {
+    const p = e.plan || {};
+    h += '<p class="note"><b>Effective plan the script ran:</b></p>' + kv({
+      Intent: esc(p.intent), 'Plan source': esc(p.source), Probes: esc(JSON.stringify(p.probes || [])), Persona: esc(e.persona),
+      Pipeline: esc(e.pipeline || 'defaults'), 'Token budget': fmtN(p.budget_tokens), Detail: esc(p.detail),
+      Confidence: `${esc(e.confidence.level)} (top z=${e.confidence.top_z})`
+    });
+  }
+  return h;
+};
+
+R.pipeline = (d, st) => {
+  let h = '';
+  if (d.cold_s != null) {
+    h += `<div class="chips"><span class="chip">cold run ${fmtS(d.cold_s)}</span><span class="chip">warm (index cached) ${fmtS(d.warm_s)}</span>
+      <span class="chip">index build ${fmtS(d.index_build_s)}</span><span class="chip">${fmtN(d.tokens.images)} image tokens used of ${fmtN(d.tokens.budget)} budget</span></div>`;
+    if (d.stages && d.stages.length) h += `<div class="chips">${d.stages.map(s => `<span class="chip">${esc(s.stage)} ${s.seconds.toFixed(1)} s</span>`).join('')}</div>`;
+  } else h += `<p class="note" style="margin-top:0">Running <code>video_sense.py --json --no-cache</code>, then once more with the index cached to time the warm path.</p>`;
+  if (st.logs.length) h += '<pre>' + esc(st.logs.join('\n')) + '</pre>';
+  return h;
+};
+
+function track(frames, dur, color, label) {
+  return `<div class="track" style="margin-top:20px"><span class="lbl">${esc(label)}</span>` +
+    frames.map(f => `<i style="left:${(100 * f.t / dur).toFixed(2)}%;background:${color}" title="${mmss(f.t)}"></i>`).join('') + '</div>';
+}
+R.keyframes = d => {
+  if (!d.frames) return '';
+  const dur = S.upload.data.duration;
+  let h = `<div class="chips"><span class="chip">${d.frames.length} frames</span><span class="chip">confidence ${esc(d.confidence.level)}</span>
+    <span class="chip">${fmtN(d.tokens.images)} tokens</span></div>`;
+  h += track(d.frames, dur, 'var(--s1)', 'video-sense: where the chosen frames sit in the video');
+  const w = S.without && S.without.data.frames;
+  if (w) h += track(w, dur, 'var(--s2)', 'without: uniform frames');
+  h += '<div class="grid">' + d.frames.map(f => `<div class="fr" data-src="${frameUrl('vs', f.i)}" data-cap="${mmss(f.t)} · ${esc(f.why)}">
+    <img loading="lazy" src="${frameUrl('vs', f.i)}" alt=""><div><b>${mmss(f.t)}</b> · ${esc(f.role)} · ${esc(f.tier)}${f.width ? ' · ' + f.width + 'px' : ''} · z=${f.z}
+    <span>event ${f.event} — ${esc(f.why)}</span></div></div>`).join('') + '</div>';
+  if (d.notes && d.notes.length) h += '<p class="note">Notes: ' + d.notes.map(esc).join(' · ') + '</p>';
+  if (d.transcript && d.transcript.length) h += '<p class="note">Transcript lines used:</p><pre>' + esc(d.transcript.map(s => `[${mmss(s.start)}] ${s.text}`).join('\n')) + '</pre>';
+  return h;
+};
+
+R.without = d => {
+  if (d.count == null) return `<p class="note" style="margin-top:0">Cutting uniformly spaced frames with ffmpeg, the way a plain "send frames" approach would.</p>`;
+  return `<div class="chips"><span class="chip">${d.count} frames, evenly spaced</span><span class="chip">${d.frame_size[0]}×${d.frame_size[1]} each</span>
+    <span class="chip">ffmpeg ${fmtS(d.extract_s)}</span>
+    <span class="chip">native 1 fps would be ${fmtN(d.native_frames)} frames${d.native_extract_s != null ? ', ffmpeg ' + fmtS(d.native_extract_s) : ' (not timed for videos over 15 min)'}</span></div>
+    <div class="strip">${d.frames.map(f => `<figure data-src="${frameUrl('base', f.i)}" data-cap="${mmss(f.t)} (uniform)"><img loading="lazy" src="${frameUrl('base', f.i)}" alt=""><figcaption>${mmss(f.t)}</figcaption></figure>`).join('')}</div>
+    <p class="note">The frame count follows the claude-video default for this duration. Times are approximate (even spacing).</p>`;
+};
+
+R.count = d => {
+  if (d.reason) return `<p class="note" style="margin-top:0">Skipped: ${esc(d.reason)}.</p>`;
+  if (!d.counted) return `<p class="note" style="margin-top:0"><span class="spin"></span>Counting tokens…</p>`;
+  return kv({ 'With video-sense': fmtN(d.counted.vs) + ' input tokens', 'Without (uniform frames)': fmtN(d.counted.base) + ' input tokens', 'Without (native 1 fps)': fmtN(d.counted.native) + ' input tokens', Model: esc(d.model) }) +
+    Object.values(d.errors || {}).map(e => `<div class="err">${esc(e)}</div>`).join('') +
+    `<p class="note">From the API's <code>count_tokens</code> endpoint, for the same model and system prompt, and the frames and question of each approach. Native frames are counted in batches and never sent to a model.</p>`;
+};
+
+function answerCol(title, color, q, a, err, running) {
+  let h = `<div class="col"><h4><span class="sw" style="background:${color}"></span>${title}</h4>
+    <div class="meta">${q ? q.frames + ' frames · model ' + esc(q.model) : ''}</div><pre style="max-height:120px">${esc(q ? q.text : '')}</pre>`;
+  if (a) h += `<div class="meta" style="margin-top:8px">${fmtN(a.input_tokens)} input tokens · ${fmtN(a.output_tokens)} output tokens · ${fmtS(a.latency_s)} · answered by ${esc(a.model)}</div><div class="resp">${esc(a.text)}</div>`;
+  else if (err) h += `<div class="err">${esc(err)}</div>`;
+  else h += `<div class="resp meta">${running ? '<span class="spin"></span>waiting for Claude…' : 'Not run.'}</div>`;
+  return h + '</div>';
+}
+R.llm = (d, st) => {
+  if (!d.query_vs) return '';
+  let h = d.reason ? `<p class="note" style="margin-top:0">Skipped: ${esc(d.reason)}. The queries below show what would be sent. Tick "Send to Claude API" for real answers.</p>` : '';
+  const a = d.answers || {}, e = d.errors || {};
+  h += '<div class="two">' + answerCol('With video-sense', 'var(--s1)', d.query_vs, a.vs, e.vs, st.status === 'running') +
+       answerCol('Without (uniform frames)', 'var(--s2)', d.query_base, a.base, e.base, st.status === 'running') + '</div>';
+  return h + '<p class="note">Same model, system prompt and question. With video-sense also receives the transcript lines when captions exist.</p>';
+};
+
+function bars(title, rows, fmt) {
+  const max = Math.max(...rows.filter(r => r.v != null).map(r => r.v), 1e-9);
+  return `<div class="chart"><h4>${esc(title)}</h4>` + rows.filter(r => r.v != null).map(r => {
+    const pct = 100 * r.v / max;
+    return `<div class="brow" title="${esc(r.name)}: ${fmt(r.v)}"><div class="nm">${esc(r.name)}</div><div class="bar axisline"><div class="trk"><i style="width:${pct.toFixed(2)}%;background:${r.c}"></i><em style="left:${pct.toFixed(2)}%">${fmt(r.v)}</em></div></div></div>`;
+  }).join('') + '</div>';
+}
+const pctSaved = (a, b) => b ? Math.round(100 * (b - a) / b) : 0;
+
+R.summary = d => {
+  if (!d.tokens) return '';
+  const t = d.tokens, l = d.latency;
+  let h = '<div class="tiles">';
+  h += `<div class="tile"><div class="v">${pctSaved(t.video_sense_est, t.claude_video_est)}%</div><div class="l">fewer image tokens than uniform frames (${fmtN(t.video_sense_est)} vs ${fmtN(t.claude_video_est)}, estimate)</div></div>`;
+  h += `<div class="tile"><div class="v">${pctSaved(t.video_sense_est, t.native_est)}%</div><div class="l">fewer than native 1 fps full resolution (${fmtN(t.native_est)}, estimate)</div></div>`;
+  if (t.video_sense_api != null && t.without_api != null)
+    h += `<div class="tile"><div class="v">${pctSaved(t.video_sense_api, t.without_api)}%</div><div class="l">fewer input tokens billed by the API (${fmtN(t.video_sense_api)} vs ${fmtN(t.without_api)}, measured)</div></div>`;
+  if (t.video_sense_count != null && t.without_count != null)
+    h += `<div class="tile"><div class="v">${pctSaved(t.video_sense_count, t.without_count)}%</div><div class="l">fewer input tokens per count_tokens (${fmtN(t.video_sense_count)} vs ${fmtN(t.without_count)})</div></div>`;
+  if (t.video_sense_count != null && t.native_count != null)
+    h += `<div class="tile"><div class="v">${pctSaved(t.video_sense_count, t.native_count)}%</div><div class="l">fewer than native 1 fps per count_tokens (${fmtN(t.video_sense_count)} vs ${fmtN(t.native_count)})</div></div>`;
+  if (l.e2e_vs_s != null && l.e2e_without_s != null)
+    h += `<div class="tile"><div class="v">${fmtS(l.e2e_vs_s)}</div><div class="l">end to end with video-sense vs ${fmtS(l.e2e_without_s)} without</div></div>`;
+  h += '</div><div class="legend"><span><i class="sw" style="background:var(--s1)"></i>video-sense</span><span><i class="sw" style="background:var(--s2)"></i>without: uniform frames (claude-video default)</span><span><i class="sw" style="background:var(--s3)"></i>without: native 1 fps, full resolution</span></div>';
+
+  h += bars('Image tokens (estimate: ceil(w/28)·ceil(h/28) per image)', [
+    { name: 'video-sense', v: t.video_sense_est, c: 'var(--s1)' }, { name: 'uniform frames', v: t.claude_video_est, c: 'var(--s2)' },
+    { name: 'native 1 fps', v: t.native_est, c: 'var(--s3)' }], fmtN);
+  if (t.video_sense_count != null || t.without_count != null) h += bars('Input tokens from count_tokens (includes system prompt and question)', [
+    { name: 'video-sense', v: t.video_sense_count, c: 'var(--s1)' }, { name: 'uniform frames', v: t.without_count, c: 'var(--s2)' },
+    { name: 'native 1 fps', v: t.native_count, c: 'var(--s3)' }], fmtN);
+  if (d.api) h += bars('Input tokens billed by the API (measured, includes question text)', [
+    { name: 'video-sense', v: t.video_sense_api, c: 'var(--s1)' }, { name: 'uniform frames', v: t.without_api, c: 'var(--s2)' }], fmtN);
+
+  h += bars('Frame selection or extraction latency', [
+    { name: 'video-sense, cold', v: l.vs_cold_s, c: 'var(--s1)' }, { name: 'video-sense, warm', v: l.vs_warm_s, c: 'var(--s1-light)' },
+    { name: 'ffmpeg uniform frames', v: l.base_extract_s, c: 'var(--s2)' }, { name: 'ffmpeg native 1 fps', v: l.native_extract_s, c: 'var(--s3)' }], fmtS);
+  if (d.api) {
+    h += bars('Claude call latency', [{ name: 'video-sense', v: l.llm_vs_s, c: 'var(--s1)' }, { name: 'uniform frames', v: l.llm_without_s, c: 'var(--s2)' }], fmtS);
+    h += bars('End to end (router + selection + Claude call)', [{ name: 'video-sense', v: l.e2e_vs_s, c: 'var(--s1)' }, { name: 'uniform frames', v: l.e2e_without_s, c: 'var(--s2)' }], fmtS);
+  }
+  h += `<table><thead><tr><th>Metric</th><th class="r">video-sense</th><th class="r">Uniform frames</th><th class="r">Native 1 fps</th></tr></thead><tbody>
+    <tr><td>Image tokens (estimate)</td><td class="r">${fmtN(t.video_sense_est)}</td><td class="r">${fmtN(t.claude_video_est)}</td><td class="r">${fmtN(t.native_est)}</td></tr>
+    <tr><td>Input tokens (count_tokens)</td><td class="r">${fmtN(t.video_sense_count)}</td><td class="r">${fmtN(t.without_count)}</td><td class="r">${t.native_count != null ? fmtN(t.native_count) : 'not run'}</td></tr>
+    <tr><td>Input tokens billed (measured)</td><td class="r">${fmtN(t.video_sense_api)}</td><td class="r">${fmtN(t.without_api)}</td><td class="r">not run</td></tr>
+    <tr><td>Output tokens (measured)</td><td class="r">${fmtN(t.output_vs)}</td><td class="r">${fmtN(t.output_without)}</td><td class="r">not run</td></tr>
+    <tr><td>Selection / extraction</td><td class="r">${fmtS(l.vs_cold_s)} cold · ${fmtS(l.vs_warm_s)} warm</td><td class="r">${fmtS(l.base_extract_s)}</td><td class="r">${fmtS(l.native_extract_s)}</td></tr>
+    <tr><td>Router call</td><td class="r">${l.router_s ? fmtS(l.router_s) : 'none'}</td><td class="r">none</td><td class="r">none</td></tr>
+    <tr><td>Claude call</td><td class="r">${fmtS(l.llm_vs_s)}</td><td class="r">${fmtS(l.llm_without_s)}</td><td class="r">not run</td></tr>
+    <tr><td>End to end</td><td class="r">${fmtS(l.e2e_vs_s)}</td><td class="r">${fmtS(l.e2e_without_s)}</td><td class="r">not run</td></tr></tbody></table>
+    <p class="note">Token estimates use the repository's formula and exclude text and audio. Measured numbers come from the API's usage field. The cold run includes building the index; a repeat question on the same video pays only the warm time. Latency of a single run is noisy; repeat for medians (see <code>eval/measure_tokens_latency.py</code>).</p>`;
+  return h;
+};
+
+// ---------- lightbox
+document.addEventListener('click', e => {
+  const f = e.target.closest('[data-src]');
+  if (f) { const lb = $('lightbox'); lb.querySelector('img').src = f.dataset.src; lb.querySelector('p').textContent = f.dataset.cap || ''; lb.style.display = 'flex'; }
+  else if (e.target.closest('#lightbox')) $('lightbox').style.display = 'none';
+});
+</script>
+</body>
+</html>

@@ -28,6 +28,7 @@ def _time_arg(s: str) -> float:
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
+    from blocks.params import MAX_CANDS
     p = argparse.ArgumentParser(prog="video_sense.py", description=__doc__)
     p.add_argument("source", metavar="SOURCE", help="local video file or URL")
     p.add_argument("--question", default="")
@@ -41,7 +42,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--model", choices=["siglip-b16", "mobileclip2-s2"], default=None)
     p.add_argument("--transcript", choices=["auto", "off"], default=None)
     p.add_argument("--no-cache", action="store_true")
-    p.add_argument("--max-candidates", type=int, default=600)
+    p.add_argument("--max-candidates", type=int, default=MAX_CANDS)
     p.add_argument("--json", action="store_true")
     p.add_argument("--out-dir", default=None)
     p.add_argument("--debug", action="store_true")

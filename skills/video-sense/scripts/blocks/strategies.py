@@ -6,13 +6,14 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .params import (COVER_RESERVE, MERGE_GAP_S, MMR_LAMBDA, PEAK_TIE, RECENCY_W, Z_CONF_HIGH, Z_CONF_LOW,
-                     Z_COUNT, ZOOM_HALF_S, ZOOM_N)
+from .params import (COVER_RESERVE, FILL_GAP_S, FILL_MAX, MERGE_GAP_S, MMR_LAMBDA, PEAK_TIE, PICK_DEDUP_S, RECENCY_W,
+                     Z_CONF_HIGH, Z_CONF_LOW, Z_COUNT, ZOOM_HALF_S, ZOOM_N)
 from .relevance import Rel, confidence_of, r_hat, robust_z
 from .types import Event, Pick, Plan, mmss
 
 LOW_CONF_INTENTS = {"locate", "detail", "attribute", "order", "cause", "last_seen"}
 RESERVE_INTENTS = {"locate", "detail", "attribute", "order", "cause", "last_seen"}
+FILL_INTENTS = RESERVE_INTENTS | {"summary", "steps"}   # the others are deliberately narrow
 
 
 @dataclass
@@ -347,6 +348,19 @@ STRATEGIES = {"summary": s_summary, "steps": s_steps, "locate": s_locate, "detai
               "last_seen": s_last_seen, "speech": s_speech, "window": s_window}
 
 
+def fill(c: Ctx, picks: list[Pick]) -> list[Pick]:
+    """Top up sparse selections: one frame per event is too few when a video has only a few long events."""
+    floor = min(FILL_MAX, math.ceil(c.duration / FILL_GAP_S))
+    out = list(picks)
+    gap = lambda k: min((abs(c.cands[k].t - p.t) for p in out), default=c.duration)
+    while c.cands and len(out) < floor:
+        k = max(range(len(c.cands)), key=lambda k: (gap(k), c.sharp[k], -c.cands[k].t))
+        if gap(k) < PICK_DEDUP_S:
+            break
+        out.append(_pick(c, k, c.events[c.cands[k].event], "S", "coverage", "fills a gap", -1.0))
+    return out
+
+
 def run_strategy(c: Ctx, target: float | None = None) -> list[Pick]:
     """One plan (not multi). Applies the low-confidence override and zero-hit fallback."""
     intent = c.plan.intent
@@ -354,9 +368,9 @@ def run_strategy(c: Ctx, target: float | None = None) -> list[Pick]:
         return s_followup(c, target)
     if intent in LOW_CONF_INTENTS and c.rel.confidence == "low" and c.events:
         c.notes.append("low confidence — no strong visual match; consider --zoom or different probes")
-        return s_locate(c, tie=False, reserve=0.5)
+        return fill(c, s_locate(c, tie=False, reserve=0.5))
     picks = STRATEGIES[intent](c)
     if not picks and intent in ("count", "last_seen", "yesno") and c.events:
         c.notes.append("no event above threshold — showing top matches plus coverage (low confidence)")
-        return s_locate(c, tie=False, reserve=0.5)
-    return picks
+        return fill(c, s_locate(c, tie=False, reserve=0.5))
+    return fill(c, picks) if intent in FILL_INTENTS else picks

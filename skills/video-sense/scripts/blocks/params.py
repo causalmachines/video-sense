@@ -35,12 +35,37 @@ MAX_L_HIGH = 4
 DEFAULT_BUDGET = 3000
 MAX_TOKENS_PER_IMAGE = 1568
 PICK_DEDUP_S = 0.5
+FILL_GAP_S = 2.5           # at least one frame per this many seconds, budget permitting
+FILL_MAX = 20              # ... but never top up beyond this many frames
 
 INDEX_PARAMS = [
     "THUMB_W", "DENSE_FPS", "PATCH_PX", "PATCH_DIFF_THR", "MAX_CANDS", "SEG_WIN", "SEG_K_MAD",
     "SEG_MIN_LEN_S", "SEG_MIN_D", "SEG_HARD_D", "SEG_MAX_LEN_S", "RETURN_COS", "REPS_PER_EVENT", "REPS_SHORT_S", "REPS_MID_S",
     "FALLBACK_EVENT_S",
 ]
+
+
+def _apply_overrides() -> None:
+    """VIDEO_SENSE_PARAMS is a JSON object such as {"FILL_GAP_S": 1.5, "TIER_W_S": 448} (the GUI sets it per run).
+    It is applied on import, before other modules copy these names. Unknown names and non-numbers are ignored."""
+    import json
+    import os
+    try:
+        raw = json.loads(os.environ.get("VIDEO_SENSE_PARAMS") or "{}")
+        items = list(raw.items())
+    except (ValueError, AttributeError):
+        return
+    g = globals()
+    for name, value in items:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        if name.startswith("TIER_W_") and name[7:] in TIER_W:
+            TIER_W[name[7:]] = int(value)
+        elif name.isupper() and type(g.get(name)) in (int, float):
+            g[name] = type(g[name])(value)
+
+
+_apply_overrides()
 
 
 def params_hash() -> str:
