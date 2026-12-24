@@ -61,14 +61,16 @@ Setup installs these exact versions. The range is what each package is known to 
 
 | Package | Installed | Compatible range | Needed for |
 | --- | --- | --- | --- |
-| numpy | 2.5.5 (2.2.6 on Python 3.10) | 1.26 to 2.x | always |
-| onnxruntime | 1.23.2 | 1.18 to 1.x | always (CPU) |
+| numpy | 2.5.5 (2.2.6 on Python 3.10 and 3.11) | 1.26 to 2.x | always |
+| onnxruntime | 1.23.2 (1.24.4 on Python 3.14) | 1.18 to 1.x | always (CPU) |
 | tokenizers | 0.23.3 | 0.19 to 0.x | always |
 | Pillow | 11.3.0 | 10 to 11 | always |
 | rapidocr-onnxruntime | 1.4.4 | 1.3 to 1.x, Python below 3.13 | developer persona OCR (`--ocr`) |
-| onnxruntime-gpu | 1.23.2, with `[cuda,cudnn]` extras | 1.21 to 1.23 | NVIDIA GPU (`--gpu`), replaces onnxruntime |
+| onnxruntime-gpu | same release as onnxruntime, with `[cuda,cudnn]` extras | 1.21 to 1.24 | NVIDIA GPU (`--gpu`), replaces onnxruntime |
 
 Packages that these depend on are not pinned.
+
+The environment is built on the Python you run setup with: 3.10 to 3.14 (up to 3.13 on Intel Macs). Outside that range, setup uses `uv` to fetch Python 3.12, or stops with a message if `uv` is not installed. If that Python is later removed or upgraded, the next `setup.py --install` rebuilds the environment.
 
 ## Notes
 - HDR / 10-bit sources are converted to yuv420p for JPEG output; colours may look flat in v0.1.

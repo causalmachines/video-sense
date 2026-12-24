@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.1.0 (unreleased)
+- The private environment is built on your own Python (3.10 to 3.14) with matching package releases, and rebuilt if that Python is removed or upgraded. Fixes installs on Python 3.11, which asked for a numpy that needs 3.12.
 - Denser keyframes: summary, steps, locate, detail, attribute, order, cause and last-seen questions get at least one frame per 2.5 s of video, up to 20, within the token budget (`FILL_GAP_S`, `FILL_MAX`).
 - Preferences (token budget, GPU use, how long to keep downloaded videos, OCR): asked at install through `userConfig`, saved to the settings file, changed with `/video-sense:settings` or `setup.py --set`.
 - Audio is no longer transcribed: the cloud (Groq, OpenAI) and local WhisperX options are removed for now. Transcripts come only from existing captions. `VIDEO_SENSE_TRANSCRIPT` is `auto` or `off`; older values behave as `auto`.
