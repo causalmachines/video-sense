@@ -106,8 +106,12 @@ def test_preferences_are_validated_seeded_and_changed(tmp_path):
     rc, d = prefs("--set", "gpu=sometimes")
     assert rc == 1 and d["rejected"] and not d["saved"]
     assert prefs("--set", "color=red")[0] == 1
+    rc, d = prefs("--set", "persona=Student")
+    assert rc == 0 and d["saved"] == {"VIDEO_SENSE_PERSONA": "student"}
+    rc, d = prefs("--set", "persona=wizard")
+    assert rc == 1 and d["rejected"] and not d["saved"]
     status = json.loads(run_setup("--json", home=tmp_path).stdout)
-    assert status["preferences"] == {"budget": "large", "gpu": "never", "keep_media_days": "3"}
+    assert status["preferences"] == {"budget": "large", "gpu": "never", "keep_media_days": "3", "persona": "student"}
 
 
 def test_named_budgets_and_gpu_never(monkeypatch):

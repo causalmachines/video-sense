@@ -24,6 +24,8 @@ To change them afterwards run `/video-sense:settings`, or from a terminal `setup
 
 Personas (`--persona` or `"persona"` in the plan): generic, developer (repro steps from screen recordings), student (lecture and meeting notes), egocentric (handheld everyday footage), surveillance (fixed camera). Each changes sampling, budget or selection.
 
+On the first video question of a session, Claude asks which persona to use and offers your last pick first. To change it later, say for example "switch persona to developer", or run `setup.py --set persona=developer`. Claude reminds you of this now and then.
+
 The developer persona can check with OCR that resized frames keep their text: `setup.py --install --ocr`.
 
 Claude builds the pipeline per question (`"pipeline": {"dedup", "resize", "segment", "match"}`), and `setup.py --install --persona X` installs only what a persona needs.
