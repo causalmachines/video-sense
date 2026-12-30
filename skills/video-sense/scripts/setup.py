@@ -53,7 +53,8 @@ def _missing_models(names: list[str] | None = None) -> list[str]:
 
 
 def _runtime_ready() -> bool:
-    return runtime.venv_python().exists() and (runtime.VENV / ".ready").exists()
+    version = runtime.venv_version()
+    return bool(version and runtime.supported(version) and (runtime.VENV / ".ready").exists())
 
 
 def missing_binaries(required_only: bool = False) -> list[str]:
@@ -88,7 +89,7 @@ def status(persona: str | None = None) -> dict:
     env = read_env_file(CONFIG_FILE) if CONFIG_FILE.exists() else {}
     return {"can_proceed": not missing_binaries(True), "first_run": env.get("SETUP_COMPLETE", "false").lower() != "true",
             "missing_binaries": missing_binaries(), "runtime_ready": _runtime_ready(), "models_missing": miss,
-            "download_mb": mb, "persona": p.name, "ocr_missing": p.ocr and not _ocr_installed(),
+            "download_mb": mb, "persona": p.name, "ocr_missing": p.ocr and not _ocr_installed() and (runtime.venv_version() or sys.version_info[:2]) < (3, 13),
             "accelerator": env.get("VIDEO_SENSE_ACCELERATOR") or detect_accelerator(),
             "transcript": env.get("VIDEO_SENSE_TRANSCRIPT", "auto"), "config_file": str(CONFIG_FILE), "version": VERSION,
             "preferences": {k: env.get(v, "") for k, v in PREFERENCES.items()}}
