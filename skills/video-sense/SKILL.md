@@ -11,8 +11,18 @@ metadata:
 
 Run the bundled script; it selects question-relevant frames within a token budget and prints a report. Open **every** frame path in the report with the Read tool, then answer from the frames and transcript. Cite times as [mm:ss].
 
+## Choose the persona (first call of a session)
+The first time this skill runs in a session, ask the user which persona to use, before Setup. Do not ask again later in the session.
+
+1. Read the last pick: `preferences.persona` in the output of `python3 "${SKILL_DIR}/scripts/setup.py" --json` (empty if never chosen).
+2. If the request already names a persona, use it and skip the question.
+3. Otherwise ask ONE question with AskUserQuestion. It takes 4 options and there are 5 personas: put the last pick first, then those that best fit this video (see "Pick a persona"), and name the fifth in the question text so the user can type it. Describe each option with its "Use when" text.
+4. Save the choice: `python3 "${SKILL_DIR}/scripts/setup.py" --set persona=<name>`.
+
+If the user does not answer, or you cannot ask, infer the persona (see "Pick a persona") and save nothing. If the user later asks to change persona ("switch persona to developer"), use the new one from then on and save it the same way.
+
 ## Setup (first use in a session)
-Use `python3`; if it is missing or opens a store page (Windows), use `python`. Choose the persona first (see below): setup installs only what that persona needs.
+Use `python3`; if it is missing or opens a store page (Windows), use `python`. Choose the persona first (see above): setup installs only what that persona needs.
 
 0. Install-time preferences (the user's answers when the plugin was installed): budget=${user_config.budget}, gpu=${user_config.gpu}, keep_media_days=${user_config.keep_media_days}, ocr=${user_config.ocr}. If these read as real values (not `${...}`), run once: `python3 "${SKILL_DIR}/scripts/setup.py" --seed-preferences budget=<budget> gpu=<gpu> keep_media_days=<keep_media_days>`. It saves only values the user has not set before, so it never overwrites a later change. If ocr is `true`, add `--ocr` to the install in step 3.
 1. `python3 "${SKILL_DIR}/scripts/setup.py" --json --persona <persona>`
@@ -46,7 +56,9 @@ Probes are 1–4 short phrases describing what would be VISIBLE in the frame —
 | "What did he cook and how long did it take?" | {"intent":"multi","sub_plans":[{"intent":"locate","probes":["finished dish on a plate"]},{"intent":"steps"}]} |
 
 ## Pick a persona
-Add `"persona"` to the plan (or pass `--persona`). Infer it from the question and the video; use generic when unsure.
+Add `"persona"` to the plan (or pass `--persona`). Use the persona the user chose, for every run. This table orders the options when you ask, shows when the choice fits the video poorly, and is how you infer a persona when there is no choice (generic when unsure).
+
+If the chosen persona clearly does not fit a video, still use it, and end the answer with one line naming the better one and how to switch.
 
 | Persona | Use when |
 |---|---|
@@ -59,7 +71,7 @@ Add `"persona"` to the plan (or pass `--persona`). Infer it from the question an
 Use intent `steps` or `summary` for repro steps and notes, for example {"persona":"developer","intent":"steps"}. Keep the same persona on reruns and `--zoom`. Follow the report's "How to answer" section.
 
 ## Build the pipeline
-You are the router. From the persona AND the question, choose which blocks run and add them as `"pipeline"` in the plan. Leave a key out to take its default. If `learned/pipelines.md` (next to this file) exists, first find the row for this kind of video and start from its persona and pipeline; change a block only when the question calls for it. Then decide in this order:
+You are the router. From the persona AND the question, choose which blocks run and add them as `"pipeline"` in the plan. Leave a key out to take its default. If `learned/pipelines.md` (next to this file) exists, first find the row for this kind of video and start from its pipeline (and its persona only if the user chose none); change a block only when the question calls for it. Then decide in this order:
 
 1. **Do you need to find something specific?** Set `match` true (SigLIP) and write probes. For overviews, step lists, notes and time windows set it false.
 2. **How small a change matters?** Set `dedup` (redundancy removal):
@@ -95,6 +107,7 @@ Add `--budget 8000` only if the user wants more thoroughness; default is 3000 im
 
 ## Read the report
 - End your answer with the report's "Token savings" line, so the user sees what was saved compared with sending the whole video. If you reran, add up the frame tokens of all runs first.
+- Remind the user how to change persona, in one line just before "Token savings": `Persona: <name>. Say "switch persona to <another>" to change it.` Do this on your first video answer of the session and then on every 4th (1st, 5th, 9th), not on the others. Skip it when the answer already has the poor-fit line.
 - Open every listed frame path with Read (parallel reads are fine).
 - If Confidence is low, say so, and either rerun with better probes or with `--zoom <time>`.
 - If text in a frame is too small to read, rerun with `--zoom <time>`.

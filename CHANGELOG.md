@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.1.0 (unreleased)
+- Claude asks for the persona on the first video question of a session, saves the pick (`setup.py --set persona=NAME`), and now and then says how to change it.
 - The private environment is built on your own Python (3.10 to 3.14) with matching package releases, and rebuilt if that Python is removed or upgraded. Fixes installs on Python 3.11, which asked for a numpy that needs 3.12.
 - Denser keyframes: summary, steps, locate, detail, attribute, order, cause and last-seen questions get at least one frame per 2.5 s of video, up to 20, within the token budget (`FILL_GAP_S`, `FILL_MAX`).
 - Preferences (token budget, GPU use, how long to keep downloaded videos, OCR): asked at install through `userConfig`, saved to the settings file, changed with `/video-sense:settings` or `setup.py --set`.

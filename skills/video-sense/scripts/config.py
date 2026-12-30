@@ -96,8 +96,9 @@ OLD_TRANSCRIPTS = {'whisperx', 'groq', 'openai'}  # earlier settings: treated as
 ACCELERATORS = {'coreml', 'cuda', 'cpu'}
 BUDGETS = {'small': 3000, 'medium': 6000, 'large': 12000}      # image-token budget by name
 GPU_MODES = {'auto', 'never'}
-# Preferences a user can set (name -> setting): `setup.py --set name=value`, and asked at install by plugin.json's userConfig
-PREFERENCES = {'budget': 'VIDEO_SENSE_BUDGET', 'gpu': 'VIDEO_SENSE_GPU', 'keep_media_days': 'VIDEO_SENSE_KEEP_MEDIA_DAYS'}
+# Preferences a user can set (name -> setting): `setup.py --set name=value`, and all but persona asked at install by plugin.json's userConfig
+PREFERENCES = {'budget': 'VIDEO_SENSE_BUDGET', 'gpu': 'VIDEO_SENSE_GPU', 'keep_media_days': 'VIDEO_SENSE_KEEP_MEDIA_DAYS',
+               'persona': 'VIDEO_SENSE_PERSONA'}
 
 
 def check_preference(name: str, value: str) -> tuple[str, str]:
@@ -111,6 +112,10 @@ def check_preference(name: str, value: str) -> tuple[str, str]:
         raise ConfigError('gpu must be auto or never.')
     elif name == 'keep_media_days':
         positive_number(value, 'keep_media_days')
+    elif name == 'persona':
+        from blocks.personas import PERSONAS
+        if value not in PERSONAS:
+            raise ConfigError(f"persona must be one of {', '.join(PERSONAS)}.")
     return PREFERENCES[name], value
 
 
